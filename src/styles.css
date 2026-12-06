@@ -423,3 +423,104 @@ button {
 :root[data-card-style="outline"] .bg-surface { border: 1px solid var(--color-line); box-shadow: none; }
 :root[data-card-style="classic"] .bg-surface { box-shadow: var(--shadow-card); }
 @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
+
+
+/* Hand-drawn Android welcome screen. */
+.intro-splash {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  color: #f7f5ef;
+  animation: intro-splash-out 650ms ease-in 3.45s both;
+  pointer-events: auto;
+}
+.intro-splash-mark {
+  display: flex;
+  width: min(88vw, 460px);
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-2vh);
+}
+.intro-splash-title {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.intro-splash-title text {
+  fill: #f7f5ef;
+  stroke: #f7f5ef;
+  stroke-width: 1.15px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive;
+  font-size: 104px;
+  font-weight: 700;
+  letter-spacing: -5px;
+  stroke-dasharray: 720;
+  stroke-dashoffset: 720;
+  fill-opacity: 0;
+  animation: intro-letter-draw 1.8s cubic-bezier(.55,.05,.35,1) 180ms forwards;
+}
+.intro-splash-underline {
+  width: 84%;
+  height: auto;
+  margin-top: -8px;
+  overflow: visible;
+}
+.intro-splash-underline path {
+  fill: none;
+  stroke: #f7f5ef;
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 460;
+  stroke-dashoffset: 460;
+  animation: intro-line-draw 850ms cubic-bezier(.45,0,.35,1) 1.55s forwards;
+}
+.intro-splash-underline path + path {
+  stroke-width: 1.8;
+  opacity: .58;
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation-delay: 1.72s;
+}
+.intro-splash-tagline {
+  margin-top: 20px;
+  color: rgba(247,245,239,.78);
+  font-family: "Outfit", system-ui, sans-serif;
+  font-size: clamp(14px, 3.8vw, 17px);
+  font-weight: 400;
+  letter-spacing: .22em;
+  opacity: 0;
+  animation: intro-tagline-in 700ms ease-out 2.25s forwards;
+}
+@keyframes intro-letter-draw {
+  0% { stroke-dashoffset: 720; fill-opacity: 0; }
+  78% { stroke-dashoffset: 0; fill-opacity: 0; }
+  100% { stroke-dashoffset: 0; fill-opacity: 1; }
+}
+@keyframes intro-line-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes intro-tagline-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes intro-splash-out {
+  to { opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-splash,
+  .intro-splash-title text,
+  .intro-splash-underline path,
+  .intro-splash-tagline {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+  }
+}
