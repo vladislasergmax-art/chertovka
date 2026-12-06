@@ -89,7 +89,7 @@ export function Tracker() {
   useEffect(() => { document.documentElement.dataset.accent = accent; window.localStorage.setItem("cherta-accent", accent); }, [accent]);
   useEffect(() => { document.documentElement.dataset.roundness = roundness; window.localStorage.setItem("cherta-roundness", roundness); }, [roundness]);
   useEffect(() => { document.documentElement.dataset.cardStyle = cardStyle; window.localStorage.setItem("cherta-card-style", cardStyle); }, [cardStyle]);
-  useEffect(() => { document.documentElement.style.setProperty("--surface-opacity", String(surfaceOpacity)); window.localStorage.setItem("cherta-opacity", String(surfaceOpacity)); }, [surfaceOpacity]);
+  useEffect(() => { document.documentElement.style.setProperty("--surface-opacity", `${Math.round(surfaceOpacity * 100)}%`); window.localStorage.setItem("cherta-opacity", String(surfaceOpacity)); }, [surfaceOpacity]);
   useEffect(() => { document.documentElement.style.setProperty("--app-wallpaper", wallpaper ? `url("${wallpaper}")` : "none"); window.localStorage.setItem("cherta-wallpaper", wallpaper); }, [wallpaper]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [activeCard, setActiveCard] = useState(0);
