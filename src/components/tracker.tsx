@@ -155,34 +155,29 @@ export function Tracker() {
               cache: "no-store",
             });
             if (response.ok) {
-              const result = await response.json() as { data?: unknown };
-              if (isHabitCloudData(result.data)) {
+              const result = await response.json() as { data?: unknown; exists?: boolean };
+              if (result.exists === false) {
+                // First visit: preserve this device's local data as the initial cloud copy.
+                await saveToCloud(getHabitCloudData(), initData);
+              } else if (isHabitCloudData(result.data)) {
                 const cloud = result.data;
-                const hasCloudData =
-                  cloud.habits.length > 0 ||
-                  cloud.goals.length > 0 ||
-                  Object.keys(cloud.logs).length > 0;
-                if (hasCloudData) {
-                  useHabitStore.setState({
-                    habits: cloud.habits,
-                    goals: cloud.goals,
-                    logs: cloud.logs,
-                    recent: cloud.recent,
-                  });
-                } else {
-                  await saveToCloud(getHabitCloudData(), initData);
-                }
-                if (!live) return;
-                unsubscribe = useHabitStore.subscribe((state) => {
-                  if (saveTimer) clearTimeout(saveTimer);
-                  const data = getHabitCloudData(state);
-                  saveTimer = setTimeout(() => {
-                    void saveToCloud(data, initData);
-                  }, 700);
+                useHabitStore.setState({
+                  habits: cloud.habits,
+                  goals: cloud.goals,
+                  logs: cloud.logs,
+                  recent: cloud.recent,
                 });
               } else {
-                console.warn("[cherta-sync] Cloud data has an unexpected format.");
+                throw new Error("Cloud data has an unexpected format.");
               }
+              if (!live) return;
+              unsubscribe = useHabitStore.subscribe((state) => {
+                if (saveTimer) clearTimeout(saveTimer);
+                const data = getHabitCloudData(state);
+                saveTimer = setTimeout(() => {
+                  void saveToCloud(data, initData);
+                }, 700);
+              });
             } else {
               console.warn("[cherta-sync] Cloud load failed:", response.status);
             }
@@ -393,7 +388,7 @@ export function Tracker() {
                 {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><Icon className="size-4" /><span>{label}</span></button>)}
               </div>
             </div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Привычки, отметки и цели сохраняются локально на этом устройстве. Регистрация и облачная синхронизация не требуются.</p></div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">В Telegram привычки, отметки и цели синхронизируются с облаком. На других устройствах пока используется локальное хранение.</p></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
           </section> : null}
         </>
