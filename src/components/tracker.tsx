@@ -26,8 +26,8 @@ const THEME_OPTIONS: { id: ThemeChoice; label: string; icon: typeof Moon }[] = [
 ];
 const TAB_ITEMS: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Главная", icon: Home },
-  { id: "tracking", label: "Отслеживание", icon: BarChart3 },
-  { id: "create", label: "Создание", icon: Plus },
+  { id: "tracking", label: "Прогресс", icon: BarChart3 },
+  { id: "create", label: "Создать", icon: Plus },
   { id: "journal", label: "Дневник", icon: BookOpen },
   { id: "settings", label: "Настройки", icon: Settings },
 ];
@@ -390,7 +390,7 @@ export function Tracker() {
       <nav className="bottom-nav-pad pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4" aria-label="Основная навигация">
         <div ref={navGridRef} className={`bottom-nav-track pointer-events-auto mx-auto grid w-full max-w-lg grid-cols-5 ${navDragIndex !== null ? "is-dragging" : ""}`} onPointerDown={handleNavPointerDown} onPointerMove={handleNavPointerMove} onPointerUp={(event) => finishNavPointer(event)} onPointerCancel={(event) => finishNavPointer(event, true)} onClickCapture={(event) => { if (suppressNavClick.current) { event.preventDefault(); event.stopPropagation(); suppressNavClick.current = false; } }}>
           <span className="bottom-nav-indicator" style={{ transform: `translateX(${(navDragIndex ?? Math.max(0, TAB_ITEMS.findIndex((item) => item.id === tab))) * 100}%)` }} aria-hidden="true" />
-          {TAB_ITEMS.map(({ id, label, icon: Icon }, index) => { const selectedIndex = navDragIndex === null ? TAB_ITEMS.findIndex((item) => item.id === tab) : Math.round(navDragIndex); const selected = selectedIndex === index; return <button key={id} type="button" onClick={() => { setTab(id); setPicker(null); }} aria-current={tab === id ? "page" : undefined} className={`bottom-nav-item relative z-[1] flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] ${selected ? "font-semibold text-stamp" : "text-muted"}`}><Icon className="size-5" strokeWidth={selected ? 2.5 : 1.8} /><span>{label}</span></button>; })}
+          {TAB_ITEMS.map(({ id, label, icon: Icon }, index) => { const selectedIndex = navDragIndex === null ? TAB_ITEMS.findIndex((item) => item.id === tab) : Math.round(navDragIndex); const selected = selectedIndex === index; return <button key={id} type="button" onClick={() => { setTab(id); setPicker(null); }} aria-current={tab === id ? "page" : undefined} className={`bottom-nav-item relative z-[1] flex min-w-0 min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[10px] leading-tight tracking-[-0.02em] whitespace-nowrap ${selected ? "font-semibold text-stamp" : "text-muted"}`}><Icon className="size-5" strokeWidth={selected ? 2.5 : 1.8} /><span>{label}</span></button>; })}
         </div>
       </nav>
     </main>
