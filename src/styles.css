@@ -316,7 +316,7 @@ button {
   top: 6px;
   bottom: 6px;
   left: 6px;
-  width: calc((100% - 12px) / 4);
+  width: calc((100% - 12px) / 5);
   border-radius: 1.1rem;
   background: color-mix(in srgb, var(--color-bg) 82%, #000 18%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 5%, transparent);
@@ -523,4 +523,54 @@ button {
     animation-duration: 1ms;
     animation-delay: 0ms;
   }
+}
+
+
+/* Animated in-app wallpapers. */
+:root[data-live-wallpaper="aurora"] {
+  --app-wallpaper:
+    radial-gradient(ellipse at 18% 25%, rgba(35, 155, 116, .42), transparent 42%),
+    radial-gradient(ellipse at 78% 38%, rgba(84, 95, 190, .34), transparent 46%),
+    linear-gradient(145deg, var(--color-bg), #132b2c 55%, #20203d);
+}
+:root[data-live-wallpaper="waves"] {
+  --app-wallpaper:
+    radial-gradient(ellipse at 15% 75%, rgba(54, 129, 184, .34), transparent 42%),
+    radial-gradient(ellipse at 82% 18%, rgba(43, 175, 164, .28), transparent 45%),
+    linear-gradient(155deg, var(--color-bg), #17344a 70%, #1c273f);
+}
+:root[data-live-wallpaper="stars"] {
+  --app-wallpaper:
+    radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.9) 50%, transparent 100%),
+    radial-gradient(2px 2px at 72% 33%, rgba(255,255,255,.65) 50%, transparent 100%),
+    radial-gradient(1px 1px at 42% 72%, rgba(255,255,255,.8) 50%, transparent 100%),
+    radial-gradient(1px 1px at 88% 82%, rgba(255,255,255,.7) 50%, transparent 100%),
+    linear-gradient(155deg, #111827, #20203d 65%, #101923);
+}
+:root[data-live-wallpaper="aurora"] body,
+:root[data-live-wallpaper="waves"] body {
+  background-size: 180% 180%;
+  animation: live-wallpaper-drift 24s ease-in-out infinite alternate;
+}
+:root[data-live-wallpaper="stars"] body {
+  background-size: 100% 100%;
+  animation: live-wallpaper-stars 36s linear infinite;
+}
+@keyframes live-wallpaper-drift {
+  0% { background-position: 0% 40%; }
+  100% { background-position: 100% 60%; }
+}
+@keyframes live-wallpaper-stars {
+  0%, 100% { background-position: 0 0; }
+  50% { background-position: 12px -18px; }
+}
+.completion-pop { animation: completion-pop 480ms cubic-bezier(.2,0,0,1); }
+@keyframes completion-pop {
+  0% { transform: scale(1); filter: brightness(1); }
+  38% { transform: scale(1.07); filter: brightness(1.18); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-live-wallpaper] body,
+  .completion-pop { animation: none; }
 }
