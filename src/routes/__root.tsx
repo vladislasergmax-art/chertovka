@@ -34,7 +34,6 @@ export const Route = createRootRoute({
     <html lang="ru" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script src="https://telegram.org/js/telegram-web-app.js"></script>
       </head>
       <body>
         <PreviewHostBridge />
