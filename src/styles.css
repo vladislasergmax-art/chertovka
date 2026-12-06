@@ -32,7 +32,11 @@
   }
 
   body {
-    background: var(--color-bg);
+    background-color: var(--color-bg);
+    background-image: var(--app-wallpaper, none);
+    background-position: center;
+    background-size: cover;
+    background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
   }
@@ -410,3 +414,12 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .progress-ring, .heat-cell, .progress-fill, .page-enter { animation: none; transition: none; }
 }
+
+
+/* Custom card treatments, transparency and wallpaper support. */
+:root { --surface-opacity: .94; --app-wallpaper: none; }
+.bg-surface { background-color: color-mix(in srgb, var(--color-surface) calc(var(--surface-opacity) * 100%), transparent); }
+:root[data-card-style="glass"] .bg-surface { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent); box-shadow: 0 8px 30px -14px color-mix(in srgb, #000 35%, transparent); }
+:root[data-card-style="outline"] .bg-surface { border: 1px solid var(--color-line); box-shadow: none; }
+:root[data-card-style="classic"] .bg-surface { box-shadow: var(--shadow-card); }
+@media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
