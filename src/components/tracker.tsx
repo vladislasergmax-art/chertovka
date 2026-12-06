@@ -291,7 +291,7 @@ export function Tracker() {
             </section>
           ) : null}
 
-          {tab === "settings" ? <section className="mt-6"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
+          {tab === "settings" ? <section className="mt-6 page-enter"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
               <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">Оформление</span></div>
               <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
