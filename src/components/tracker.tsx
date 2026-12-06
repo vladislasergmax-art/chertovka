@@ -63,6 +63,14 @@ export function Tracker() {
     const saved = window.localStorage.getItem("cherta-theme");
     return saved === "dark" || saved === "light" || saved === "system" ? saved : "system";
   });
+  const [themeAnimation, setThemeAnimation] = useState<{ theme: ThemeChoice; key: number } | null>(null);
+  const themeAnimationKey = useRef(0);
+
+  function selectTheme(nextTheme: ThemeChoice) {
+    setTheme(nextTheme);
+    themeAnimationKey.current += 1;
+    setThemeAnimation({ theme: nextTheme, key: themeAnimationKey.current });
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -190,7 +198,7 @@ export function Tracker() {
     if (!pointer || pointer.pointerId !== event.pointerId) return;
     const rect = themeSwitchRef.current?.getBoundingClientRect();
     const inside = !!rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8;
-    if (!cancelled && inside) setTheme(THEME_OPTIONS[Math.round(themeIndexAt(event.clientX))].id);
+    if (!cancelled && inside) selectTheme(THEME_OPTIONS[Math.round(themeIndexAt(event.clientX))].id);
     suppressThemeClick.current = pointer.moved;
     themePointerRef.current = null;
     setThemeDragIndex(null);
@@ -279,7 +287,7 @@ export function Tracker() {
               <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">Оформление</span></div>
               <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
                 <span className="theme-switch-thumb" style={{ transform: `translateX(${(themeDragIndex ?? Math.max(0, THEME_OPTIONS.findIndex((option) => option.id === theme))) * 100}%)` }} aria-hidden="true" />
-                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><Icon className="size-4" /><span>{label}</span></button>)}
+                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => selectTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><span key={themeAnimation?.theme === id ? themeAnimation.key : "idle"} className={`theme-icon theme-icon-${id} ${themeAnimation?.theme === id ? "is-animating" : ""}`}><Icon className="size-4" /></span><span>{label}</span></button>)}
               </div>
             </div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Привычки, отметки и цели сохраняются локально на этом устройстве. Регистрация и облачная синхронизация не требуются.</p></div>
