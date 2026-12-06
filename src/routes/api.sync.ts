@@ -60,6 +60,7 @@ async function handleGet(request: Request): Promise<Response> {
     );
     return jsonResponse(request, {
       data: rows[0]?.data ?? {},
+      exists: Boolean(rows[0]),
       updatedAt: rows[0]?.updated_at ?? null,
     });
   } catch (error) {
