@@ -4,6 +4,7 @@ import { verifyTelegramInitData } from "@/lib/telegram/init-data.server";
 
 const ALLOWED_ORIGINS = new Set([
   "https://chertovka.vercel.app",
+  "https://chertovka-git-feature-neon-telegram-sync-api-cherta-team.vercel.app",
   "https://localhost",
   "http://localhost",
   "capacitor://localhost",
