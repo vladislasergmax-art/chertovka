@@ -21,7 +21,7 @@ export type Goal = {
 };
 
 export type LogMap = Record<string, true>;
-export type HistoryEntry = { id: string; habitId: string; habitName: string; date: string; at: string; action: "completed" | "created" | "renamed" | "removed" | "schedule" };
+export type HistoryEntry = { id: string; habitId: string; habitName: string; date: string; at: string; action: "completed" | "uncompleted" | "created" | "renamed" | "removed" | "schedule" | "target" | "sticker" };
 export type RemovedHabit = { habit: Habit; logs: LogMap };
 export type AddResult = "ok" | "empty" | "duplicate" | "full";
 
@@ -94,7 +94,7 @@ export const useHabitStore = create<HabitState>()(
       setSticker: (id, sticker) => {
         const mark = normalizeSticker(sticker);
         if (!get().habits.some((habit) => habit.id === id)) return;
-        set((state) => ({ habits: state.habits.map((item) => item.id === id ? { ...item, sticker: mark } : item), recent: remember(state.recent, mark) }));
+        set((state) => { const habit = state.habits.find((item) => item.id === id); const updated = habit ? { ...habit, sticker: mark } : null; return { habits: state.habits.map((item) => item.id === id && updated ? updated : item), recent: remember(state.recent, mark), history: updated ? appendHistory(state.history, historyEntry(updated, "sticker")) : state.history }; });
       },
       remove: (id) => {
         const habit = get().habits.find((item) => item.id === id);
@@ -117,7 +117,7 @@ export const useHabitStore = create<HabitState>()(
           for (const entry of Object.keys(logs)) if (entry === key || entry.startsWith(key + "|")) delete logs[entry];
           const existed = Object.keys(state.logs).some((entry) => entry === key || entry.startsWith(key + "|"));
           const habit = state.habits.find((item) => item.id === id);
-          return { logs: existed ? logs : { ...logs, [key]: true }, history: habit && !existed ? appendHistory(state.history, historyEntry(habit, "completed", date)) : state.history };
+          return { logs: existed ? logs : { ...logs, [key]: true }, history: habit ? appendHistory(state.history, historyEntry(habit, existed ? "uncompleted" : "completed", date)) : state.history };
         });
       },
       setDailyCount: (id, date, count) => set((state) => {
@@ -128,10 +128,10 @@ export const useHabitStore = create<HabitState>()(
         const safeCount = Math.max(0, Math.min(20, Math.floor(count)));
         for (let index = 1; index <= safeCount; index += 1) logs[index === 1 ? base : base + "|" + index] = true;
         const habit = state.habits.find((item) => item.id === id);
-        const history = habit && safeCount > previous ? appendHistory(state.history, historyEntry(habit, "completed", date)) : state.history;
+        const history = habit && safeCount !== previous ? appendHistory(state.history, historyEntry(habit, safeCount > previous ? "completed" : "uncompleted", date)) : state.history;
         return { logs, history };
       }),
-      setDailyTarget: (id, target) => set((state) => ({ habits: state.habits.map((habit) => habit.id === id ? { ...habit, dailyTarget: Math.max(1, Math.min(20, Math.floor(target))) } : habit) })),
+      setDailyTarget: (id, target) => set((state) => { const habit = state.habits.find((item) => item.id === id); const updated = habit ? { ...habit, dailyTarget: Math.max(1, Math.min(20, Math.floor(target))) } : null; return { habits: state.habits.map((item) => item.id === id && updated ? updated : item), history: updated ? appendHistory(state.history, historyEntry(updated, "target")) : state.history }; }),
       setWeekdays: (id, weekdays) => set((state) => {
         const safeDays = [...new Set(weekdays.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))].sort();
         const habit = state.habits.find((item) => item.id === id);
