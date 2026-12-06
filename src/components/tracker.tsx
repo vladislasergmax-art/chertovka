@@ -16,40 +16,6 @@ import {
 type Tab = "home" | "tracking" | "create" | "settings";
 type ThemeChoice = "dark" | "light" | "system";
 
-type HabitCloudData = {
-  habits: ReturnType<typeof useHabitStore.getState>["habits"];
-  goals: ReturnType<typeof useHabitStore.getState>["goals"];
-  logs: ReturnType<typeof useHabitStore.getState>["logs"];
-  recent: string[];
-};
-
-function getHabitCloudData(state = useHabitStore.getState()): HabitCloudData {
-  return {
-    habits: state.habits,
-    goals: state.goals,
-    logs: state.logs,
-    recent: state.recent ?? [],
-  };
-}
-
-function isHabitCloudData(value: unknown): value is HabitCloudData {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const data = value as Record<string, unknown>;
-  return Array.isArray(data.habits) &&
-    Array.isArray(data.goals) &&
-    !!data.logs && typeof data.logs === "object" && !Array.isArray(data.logs) &&
-    Array.isArray(data.recent);
-}
-
-declare global {
-  interface Window {
-    Telegram?: {
-      WebApp?: {
-        initData?: string;
-      };
-    };
-  }
-}
 const THEME_OPTIONS: { id: ThemeChoice; label: string; icon: typeof Moon }[] = [
   { id: "dark", label: "Чёрный", icon: Moon },
   { id: "light", label: "Белый", icon: Sun },
@@ -121,79 +87,11 @@ export function Tracker() {
 
   useEffect(() => {
     let live = true;
-    let unsubscribe: (() => void) | undefined;
-    let saveTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const saveToCloud = async (data: HabitCloudData, initData: string) => {
-      try {
-        const response = await fetch("/api/sync", {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `tma ${initData}`,
-          },
-          body: JSON.stringify({ data }),
-        });
-        if (!response.ok) {
-          console.warn("[cherta-sync] Cloud save failed:", response.status);
-        }
-      } catch (error) {
-        console.warn("[cherta-sync] Cloud save unavailable:", error);
-      }
-    };
-
-    void (async () => {
-      try {
-        await Promise.resolve(useHabitStore.persist.rehydrate());
-        if (!live) return;
-
-        const initData = window.Telegram?.WebApp?.initData?.trim();
-        if (initData) {
-          try {
-            const response = await fetch("/api/sync", {
-              headers: { Authorization: `tma ${initData}` },
-              cache: "no-store",
-            });
-            if (response.ok) {
-              const result = await response.json() as { data?: unknown; exists?: boolean };
-              if (result.exists === false) {
-                // First visit: preserve this device's local data as the initial cloud copy.
-                await saveToCloud(getHabitCloudData(), initData);
-              } else if (isHabitCloudData(result.data)) {
-                const cloud = result.data;
-                useHabitStore.setState({
-                  habits: cloud.habits,
-                  goals: cloud.goals,
-                  logs: cloud.logs,
-                  recent: cloud.recent,
-                });
-              } else {
-                throw new Error("Cloud data has an unexpected format.");
-              }
-              if (!live) return;
-              unsubscribe = useHabitStore.subscribe((state) => {
-                if (saveTimer) clearTimeout(saveTimer);
-                const data = getHabitCloudData(state);
-                saveTimer = setTimeout(() => {
-                  void saveToCloud(data, initData);
-                }, 700);
-              });
-            } else {
-              console.warn("[cherta-sync] Cloud load failed:", response.status);
-            }
-          } catch (error) {
-            console.warn("[cherta-sync] Cloud sync unavailable:", error);
-          }
-        }
-      } finally {
-        if (live) setReady(true);
-      }
-    })();
-
+    void Promise.resolve(useHabitStore.persist.rehydrate()).finally(() => {
+      if (live) setReady(true);
+    });
     return () => {
       live = false;
-      unsubscribe?.();
-      if (saveTimer) clearTimeout(saveTimer);
     };
   }, []);
 
