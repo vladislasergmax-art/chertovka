@@ -28,7 +28,7 @@ type HabitState = {
   goals: Goal[];
   logs: LogMap;
   recent: string[];
-  add: (name: string, sticker?: string) => AddResult;
+  add: (name: string, sticker?: string, dailyTarget?: number) => AddResult;
   rename: (id: string, name: string) => AddResult;
   setSticker: (id: string, sticker: string) => void;
   remove: (id: string) => RemovedHabit | null;
@@ -63,13 +63,13 @@ export const useHabitStore = create<HabitState>()(
       goals: [],
       logs: {},
       recent: [],
-      add: (name, sticker = "") => {
+      add: (name, sticker = "", dailyTarget = 1) => {
         const next = normalize(name);
         if (!next) return "empty";
         if (get().habits.some((habit) => sameName(habit.name, next))) return "duplicate";
         if (get().habits.length >= MAX_HABITS) return "full";
         const mark = normalizeSticker(sticker);
-        const habit: Habit = { id: crypto.randomUUID(), name: next, sticker: mark, dailyTarget: 1 };
+        const habit: Habit = { id: crypto.randomUUID(), name: next, sticker: mark, dailyTarget: Math.max(1, Math.min(20, Math.floor(dailyTarget || 1))) };
         set((state) => ({ habits: [...state.habits, habit], recent: remember(state.recent, mark) }));
         return "ok";
       },
