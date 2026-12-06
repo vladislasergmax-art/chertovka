@@ -403,6 +403,7 @@ button {
   --color-done: #a78bfa; --color-on-stamp: #1c1230; --color-today: #f2a6c8;
   --shadow-card: 0 0 0 1px rgba(255,255,255,.045), 0 12px 28px -16px #090511;
 }
+:root[data-accent="green"] { --color-stamp: #2f8a5b; --color-done: #2f8a5b; --color-on-stamp: #fff; }
 :root[data-accent="blue"] { --color-stamp: #4386d8; --color-done: #4386d8; --color-on-stamp: #fff; }
 :root[data-accent="violet"] { --color-stamp: #8b69d6; --color-done: #8b69d6; --color-on-stamp: #fff; }
 :root[data-accent="orange"] { --color-stamp: #d47b42; --color-done: #d47b42; --color-on-stamp: #fff; }
