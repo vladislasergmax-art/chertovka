@@ -97,7 +97,7 @@ export function Tracker() {
   useEffect(() => { document.documentElement.dataset.roundness = roundness; window.localStorage.setItem("cherta-roundness", roundness); }, [roundness]);
   useEffect(() => { document.documentElement.dataset.cardStyle = cardStyle; window.localStorage.setItem("cherta-card-style", cardStyle); }, [cardStyle]);
   useEffect(() => { document.documentElement.style.setProperty("--surface-opacity", `${Math.round(surfaceOpacity * 100)}%`); window.localStorage.setItem("cherta-opacity", String(surfaceOpacity)); }, [surfaceOpacity]);
-  useEffect(() => { document.documentElement.style.setProperty("--app-wallpaper", wallpaper ? `url("${wallpaper}")` : "none"); window.localStorage.setItem("cherta-wallpaper", wallpaper); }, [wallpaper]);
+  useEffect(() => { if (wallpaper) document.documentElement.style.setProperty("--app-wallpaper", `url("${wallpaper}")`); else if (liveWallpaper !== "none") document.documentElement.style.removeProperty("--app-wallpaper"); else document.documentElement.style.setProperty("--app-wallpaper", "none"); window.localStorage.setItem("cherta-wallpaper", wallpaper); }, [wallpaper, liveWallpaper]);
   useEffect(() => { document.documentElement.dataset.liveWallpaper = liveWallpaper; window.localStorage.setItem("cherta-live-wallpaper", liveWallpaper); }, [liveWallpaper]);
   useEffect(() => { window.localStorage.setItem("cherta-vibration", String(vibrationEnabled)); }, [vibrationEnabled]);
   const [weekOffset, setWeekOffset] = useState(0);
