@@ -20,6 +20,7 @@ jobs:
           mkdir -p unpacked
           unzip -q cherta-android-source-fixed-corrected.zip -d unpacked
           cp -a unpacked/grok-src/. .
+          rm -rf unpacked
 
       - name: Commit extracted files
         run: |
