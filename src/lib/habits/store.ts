@@ -6,6 +6,7 @@ export type Habit = {
   id: string;
   name: string;
   sticker: string;
+  dailyTarget?: number;
 };
 
 export type Goal = {
@@ -27,12 +28,14 @@ type HabitState = {
   goals: Goal[];
   logs: LogMap;
   recent: string[];
-  add: (name: string, sticker?: string) => AddResult;
+  add: (name: string, sticker?: string, dailyTarget?: number) => AddResult;
   rename: (id: string, name: string) => AddResult;
   setSticker: (id: string, sticker: string) => void;
   remove: (id: string) => RemovedHabit | null;
   restore: (snapshot: RemovedHabit) => void;
   toggle: (id: string, date: string) => void;
+  setDailyCount: (id: string, date: string, count: number) => void;
+  setDailyTarget: (id: string, target: number) => void;
   addGoal: (title: string, description: string, deadline: string, targetSteps: number) => AddResult;
   completeGoalStep: (id: string) => void;
   removeGoal: (id: string) => void;
@@ -60,13 +63,13 @@ export const useHabitStore = create<HabitState>()(
       goals: [],
       logs: {},
       recent: [],
-      add: (name, sticker = "") => {
+      add: (name, sticker = "", dailyTarget = 1) => {
         const next = normalize(name);
         if (!next) return "empty";
         if (get().habits.some((habit) => sameName(habit.name, next))) return "duplicate";
         if (get().habits.length >= MAX_HABITS) return "full";
         const mark = normalizeSticker(sticker);
-        const habit: Habit = { id: crypto.randomUUID(), name: next, sticker: mark };
+        const habit: Habit = { id: crypto.randomUUID(), name: next, sticker: mark, dailyTarget: Math.max(1, Math.min(20, Math.floor(dailyTarget || 1))) };
         set((state) => ({ habits: [...state.habits, habit], recent: remember(state.recent, mark) }));
         return "ok";
       },
@@ -106,11 +109,22 @@ export const useHabitStore = create<HabitState>()(
         const key = `${id}|${date}`;
         set((state) => {
           const logs = { ...state.logs };
-          if (logs[key]) delete logs[key];
-          else logs[key] = true;
+          for (const entry of Object.keys(logs)) if (entry === key || entry.startsWith(key + "|")) delete logs[entry];
+          if (!Object.keys(state.logs).some((entry) => entry === key || entry.startsWith(key + "|"))) logs[key] = true;
           return { logs };
         });
       },
+      setDailyCount: (id, date, count) => set((state) => {
+        const logs = { ...state.logs };
+        const base = `${id}|${date}`;
+        for (const entry of Object.keys(logs)) if (entry === base || entry.startsWith(base + "|")) delete logs[entry];
+        const safeCount = Math.max(0, Math.min(20, Math.floor(count)));
+        for (let index = 1; index <= safeCount; index += 1) logs[index === 1 ? base : `${base}|${index}`] = true;
+        return { logs };
+      }),
+      setDailyTarget: (id, target) => set((state) => ({
+        habits: state.habits.map((habit) => habit.id === id ? { ...habit, dailyTarget: Math.max(1, Math.min(20, Math.floor(target))) } : habit),
+      })),
       addGoal: (title, description, deadline, targetSteps) => {
         const cleanTitle = normalize(title);
         if (!cleanTitle) return "empty";
@@ -145,6 +159,11 @@ export function logKey(id: string, date: string): string { return `${id}|${date}
 export function doneDates(logs: LogMap, id: string): Set<string> {
   const prefix = `${id}|`;
   const dates = new Set<string>();
-  for (const key of Object.keys(logs)) if (key.startsWith(prefix)) dates.add(key.slice(prefix.length));
+  for (const key of Object.keys(logs)) if (key.startsWith(prefix)) dates.add(key.slice(prefix.length).split("|")[0]);
   return dates;
+}
+
+export function dailyCount(logs: LogMap, id: string, date: string): number {
+  const base = `${id}|${date}`;
+  return Object.keys(logs).filter((key) => key === base || key.startsWith(base + "|")).length;
 }

@@ -10,15 +10,19 @@ import {
   startOfWeek, weekdayLabel,
 } from "@/lib/habits/dates";
 import {
-  doneDates, useHabitStore, type AddResult, type Goal, type Habit, type RemovedHabit,
+  dailyCount, doneDates, useHabitStore, type AddResult, type Goal, type Habit, type RemovedHabit,
 } from "@/lib/habits/store";
 
 type Tab = "home" | "tracking" | "create" | "settings";
-type ThemeChoice = "dark" | "light" | "system";
+type ThemeChoice = "dark" | "light" | "system" | "amoled" | "purple";
+type AccentChoice = "green" | "blue" | "violet" | "orange";
+const ACCENTS: { id: AccentChoice; label: string; color: string }[] = [{ id: "green", label: "Зелёный", color: "#2f8a5b" }, { id: "blue", label: "Синий", color: "#4386d8" }, { id: "violet", label: "Фиолетовый", color: "#8b69d6" }, { id: "orange", label: "Оранжевый", color: "#d47b42" }];
 const THEME_OPTIONS: { id: ThemeChoice; label: string; icon: typeof Moon }[] = [
   { id: "dark", label: "Чёрный", icon: Moon },
   { id: "light", label: "Белый", icon: Sun },
-  { id: "system", label: "Системный", icon: Monitor },
+  { id: "system", label: "Сист.", icon: Monitor },
+  { id: "amoled", label: "AMOLED", icon: Moon },
+  { id: "purple", label: "Purple", icon: Moon },
 ];
 const TAB_ITEMS: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Главная", icon: Home },
@@ -61,13 +65,32 @@ export function Tracker() {
   const [theme, setTheme] = useState<ThemeChoice>(() => {
     if (typeof window === "undefined") return "system";
     const saved = window.localStorage.getItem("cherta-theme");
-    return saved === "dark" || saved === "light" || saved === "system" ? saved : "system";
+    return saved === "dark" || saved === "light" || saved === "system" || saved === "amoled" || saved === "purple" ? saved : "system";
   });
+  const [themeAnimation, setThemeAnimation] = useState<{ theme: ThemeChoice; key: number } | null>(null);
+  const [accent, setAccent] = useState<AccentChoice>(() => { const value = typeof window !== "undefined" ? window.localStorage.getItem("cherta-accent") : null; return value === "blue" || value === "violet" || value === "orange" ? value : "green"; });
+  const [roundness, setRoundness] = useState<"soft" | "round" | "sharp">(() => { const value = typeof window !== "undefined" ? window.localStorage.getItem("cherta-roundness") : null; return value === "soft" || value === "sharp" ? value : "round"; });
+  const [cardStyle, setCardStyle] = useState<"classic" | "glass" | "outline">(() => { const value = typeof window !== "undefined" ? window.localStorage.getItem("cherta-card-style") : null; return value === "glass" || value === "outline" ? value : "classic"; });
+  const [surfaceOpacity, setSurfaceOpacity] = useState(() => { const value = typeof window !== "undefined" ? Number(window.localStorage.getItem("cherta-opacity")) : 0.94; return Number.isFinite(value) && value >= 0.5 && value <= 1 ? value : 0.94; });
+  const [wallpaper, setWallpaper] = useState(() => typeof window !== "undefined" ? window.localStorage.getItem("cherta-wallpaper") ?? "" : "");
+  const [draftDailyTarget, setDraftDailyTarget] = useState("1");
+  const themeAnimationKey = useRef(0);
+
+  function selectTheme(nextTheme: ThemeChoice) {
+    setTheme(nextTheme);
+    themeAnimationKey.current += 1;
+    setThemeAnimation({ theme: nextTheme, key: themeAnimationKey.current });
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     window.localStorage.setItem("cherta-theme", theme);
   }, [theme]);
+  useEffect(() => { document.documentElement.dataset.accent = accent; window.localStorage.setItem("cherta-accent", accent); }, [accent]);
+  useEffect(() => { document.documentElement.dataset.roundness = roundness; window.localStorage.setItem("cherta-roundness", roundness); }, [roundness]);
+  useEffect(() => { document.documentElement.dataset.cardStyle = cardStyle; window.localStorage.setItem("cherta-card-style", cardStyle); }, [cardStyle]);
+  useEffect(() => { document.documentElement.style.setProperty("--surface-opacity", `${Math.round(surfaceOpacity * 100)}%`); window.localStorage.setItem("cherta-opacity", String(surfaceOpacity)); }, [surfaceOpacity]);
+  useEffect(() => { document.documentElement.style.setProperty("--app-wallpaper", wallpaper ? `url("${wallpaper}")` : "none"); window.localStorage.setItem("cherta-wallpaper", wallpaper); }, [wallpaper]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [activeCard, setActiveCard] = useState(0);
   const [habitFormOpen, setHabitFormOpen] = useState(false);
@@ -95,18 +118,18 @@ export function Tracker() {
   const todayKey = today ? formatKey(today) : "";
   const weekStart = today ? addDays(startOfWeek(today), weekOffset * 7) : null;
   const weekDays = weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : [];
-  const todayDone = habits.filter((habit) => logs[`${habit.id}|${todayKey}`]).length;
+  const todayDone = habits.filter((habit) => dailyCount(logs, habit.id, todayKey) >= (habit.dailyTarget ?? 1)).length;
   const totalDone = Object.keys(logs).length;
   const deckItems = [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))];
   const safeActiveCard = deckItems.length ? ((activeCard % deckItems.length) + deckItems.length) % deckItems.length : 0;
   const pickerHabit = picker?.kind === "habit" ? habits.find((habit) => habit.id === picker.id) : undefined;
 
-  function submitHabit(name: string, sticker = draftSticker) {
-    const result = add(name, sticker);
+  function submitHabit(name: string, sticker = draftSticker, dailyTarget = Number(draftDailyTarget)) {
+    const result = add(name, sticker, dailyTarget);
     const message = resultMessage(result);
     setFormError(message);
     if (result === "ok") {
-      setDraft(""); setDraftSticker(""); setHabitFormOpen(false); setPicker(null);
+      setDraft(""); setDraftSticker(""); setDraftDailyTarget("1"); setHabitFormOpen(false); setPicker(null);
       setActiveCard(habits.length); setUndo(null);
     }
   }
@@ -190,7 +213,7 @@ export function Tracker() {
     if (!pointer || pointer.pointerId !== event.pointerId) return;
     const rect = themeSwitchRef.current?.getBoundingClientRect();
     const inside = !!rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top - 8 && event.clientY <= rect.bottom + 8;
-    if (!cancelled && inside) setTheme(THEME_OPTIONS[Math.round(themeIndexAt(event.clientX))].id);
+    if (!cancelled && inside) selectTheme(THEME_OPTIONS[Math.round(themeIndexAt(event.clientX))].id);
     suppressThemeClick.current = pointer.moved;
     themePointerRef.current = null;
     setThemeDragIndex(null);
@@ -213,7 +236,8 @@ export function Tracker() {
       ) : (
         <>
           {tab === "home" ? (
-            <section className="mt-6">
+            <section className="mt-6 page-enter">
+              <div className="rise mb-4 flex items-center gap-4 rounded-card bg-surface p-4 shadow-card"><div className="progress-ring" style={{ background: `conic-gradient(var(--color-stamp) ${habits.length ? todayDone / habits.length * 100 : 0}%, var(--color-line) 0)` }}><div className="progress-ring-inner"><strong>{habits.length ? Math.round(todayDone / habits.length * 100) : 0}%</strong></div></div><div className="min-w-0 flex-1"><p className="font-medium text-ink">Прогресс за сегодня</p><p className="mt-1 text-sm text-muted">{todayDone} из {habits.length} привычек выполнено</p><p className="mt-2 text-xs text-stamp">{habits.length - todayDone > 0 ? `Осталось ${habits.length - todayDone}` : "На сегодня всё!"}</p></div><div className="text-right"><Flame className="ml-auto size-5 text-today" /><strong className="mt-1 block text-lg text-ink">{totalDone}</strong><span className="text-[10px] text-muted">отметок</span></div></div>
               <div className="flex items-center justify-between gap-2">
                 <div><h2 className="font-display text-3xl font-semibold text-ink">Моя колода</h2><p className="mt-1 text-sm text-muted">Привычки и цели в одном месте.</p></div>
                 <span className="text-xs text-muted">{deckItems.length} {deckItems.length === 1 ? "карточка" : "карточек"}</span>
@@ -245,7 +269,7 @@ export function Tracker() {
           {tab === "tracking" ? <TrackingPanel habits={habits} logs={logs} todayKey={todayKey} weekDays={weekDays} /> : null}
 
           {tab === "create" ? (
-            <section className="mt-6">
+            <section className="mt-6 page-enter">
               <h2 className="font-display text-3xl font-semibold text-ink">Создание</h2>
               <p className="mt-1 text-sm text-muted">Добавляй привычки и цели — они появятся в колоде на главной.</p>
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -259,6 +283,7 @@ export function Tracker() {
                   <input value={draft} maxLength={40} autoComplete="off" placeholder="Название привычки" onChange={(event) => { setDraft(event.target.value); setFormError(null); }} className="h-12 min-w-0 flex-1 rounded-xl bg-bg px-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-stamp" />
                   <button type="submit" className="h-12 rounded-xl bg-stamp px-4 text-sm font-medium text-on-stamp">Сохранить</button>
                 </form>
+                <label className="mt-3 block text-sm text-muted">Сколько раз в день<input type="number" min="1" max="20" value={draftDailyTarget} onChange={(event) => setDraftDailyTarget(event.target.value)} className="mt-1 h-11 w-full rounded-xl bg-bg px-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-stamp" /></label>
                 {formError ? <p className="mt-2 text-sm text-today">{formError}</p> : null}
                 <div className="mt-3 flex flex-wrap gap-2">{SUGGESTIONS.map((item) => <button key={item.name} type="button" onClick={() => { setDraft(item.name); setDraftSticker(item.sticker); }} className="rounded-full bg-bg px-3 py-2 text-sm text-ink">{item.sticker} {item.name}</button>)}</div>
               </section> : null}
@@ -274,14 +299,19 @@ export function Tracker() {
             </section>
           ) : null}
 
-          {tab === "settings" ? <section className="mt-6"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
+          {tab === "settings" ? <section className="mt-6 page-enter"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
               <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">Оформление</span></div>
               <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
                 <span className="theme-switch-thumb" style={{ transform: `translateX(${(themeDragIndex ?? Math.max(0, THEME_OPTIONS.findIndex((option) => option.id === theme))) * 100}%)` }} aria-hidden="true" />
-                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><Icon className="size-4" /><span>{label}</span></button>)}
+                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => selectTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><span key={themeAnimation?.theme === id ? themeAnimation.key : "idle"} className={`theme-icon theme-icon-${id} ${themeAnimation?.theme === id ? "is-animating" : ""}`}><Icon className="size-4" /></span><span>{label}</span></button>)}
               </div>
             </div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Акцентный цвет</p><p className="mt-1 text-sm text-muted">Цвет кнопок и индикаторов</p><div className="mt-3 flex gap-3">{ACCENTS.map((item) => <button key={item.id} type="button" aria-label={item.label} aria-pressed={accent === item.id} onClick={() => setAccent(item.id)} className={`size-9 rounded-full transition-transform active:scale-90 ${accent === item.id ? "ring-2 ring-offset-2 ring-ink" : ""}`} style={{ background: item.color }} />)}</div></div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Форма карточек</p><div className="mt-3 grid grid-cols-3 gap-2">{([{id:"soft",label:"Мягкие"},{id:"round",label:"Округлые"},{id:"sharp",label:"Строгие"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={roundness === item.id} onClick={() => setRoundness(item.id)} className={`rounded-xl border px-2 py-3 text-xs ${roundness === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}><span className={`mx-auto mb-2 block h-7 w-10 border-2 border-current ${item.id === "soft" ? "rounded-sm" : item.id === "round" ? "rounded-xl" : "rounded-none"}`} />{item.label}</button>)}</div><p className="mt-4 font-medium text-ink">Стиль карточек</p><div className="mt-2 grid grid-cols-3 gap-2">{([{id:"classic",label:"Классика"},{id:"glass",label:"Стекло"},{id:"outline",label:"Контур"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={cardStyle === item.id} onClick={() => setCardStyle(item.id)} className={`rounded-xl border px-2 py-3 text-xs ${cardStyle === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}>{item.label}</button>)}</div></div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Прозрачность элементов</p><p className="mt-1 text-sm text-muted">{Math.round(surfaceOpacity * 100)}%</p><input aria-label="Прозрачность карточек" type="range" min="0.5" max="1" step="0.05" value={surfaceOpacity} onChange={(event) => setSurfaceOpacity(Number(event.target.value))} className="mt-3 w-full accent-stamp" /></div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Свой фон</p><p className="mt-1 text-sm text-muted">Выбери изображение из галереи (до 1,5 МБ).</p><input type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1.5 * 1024 * 1024) { window.alert("Файл слишком большой. Выбери изображение до 1,5 МБ."); event.target.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setWallpaper(reader.result); }; reader.readAsDataURL(file); }} className="mt-3 block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-bg file:px-3 file:py-2 file:text-ink" />{wallpaper ? <button type="button" onClick={() => setWallpaper("")} className="mt-3 text-sm font-medium text-today">Убрать фон</button> : null}</div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Иконки привычек</p><p className="mt-1 text-sm text-muted">Нажми на эмодзи в карточке привычки, чтобы выбрать другой значок из набора стикеров.</p></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Привычки, отметки и цели сохраняются локально на этом устройстве. Регистрация и облачная синхронизация не требуются.</p></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
           </section> : null}
@@ -307,23 +337,27 @@ function HabitCard({ habit, logs, todayKey, weekDays, onRemoved, onSticker }: {
   const rename = useHabitStore((state) => state.rename);
   const remove = useHabitStore((state) => state.remove);
   const toggle = useHabitStore((state) => state.toggle);
+  const setDailyCount = useHabitStore((state) => state.setDailyCount);
+  const setDailyTarget = useHabitStore((state) => state.setDailyTarget);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(habit.name);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const done = useMemo(() => doneDates(logs, habit.id), [logs, habit.id]);
   const streak = currentStreak(done, todayKey);
+  const target = habit.dailyTarget ?? 1;
+  const completedToday = dailyCount(logs, habit.id, todayKey);
   const weekDone = weekDays.filter((day) => formatKey(day) <= todayKey && done.has(formatKey(day))).length;
   const weekPossible = weekDays.filter((day) => formatKey(day) <= todayKey).length;
   function save() { const result = rename(habit.id, name); if (result === "ok") { setEditing(false); setError(null); } else setError(resultMessage(result)); }
   return <article className="h-full rounded-card bg-surface p-3 shadow-card">
     <div className="flex items-start gap-2">
       <button type="button" onClick={onSticker} aria-label="Изменить стикер" className="flex size-11 shrink-0 items-center justify-center rounded-xl text-2xl">{habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
-      <div className="min-w-0 flex-1 pt-1">{editing ? <form onSubmit={(e) => { e.preventDefault(); save(); }}><input value={name} autoFocus maxLength={40} onChange={(e) => { setName(e.target.value); setError(null); }} className="h-10 w-full rounded-lg bg-bg px-2 text-base text-ink outline-none" />{error ? <p className="text-xs text-today">{error}</p> : null}</form> : <><h3 className="truncate text-base font-semibold text-ink">{habit.name}</h3><p className="mt-0.5 flex items-center gap-1 text-sm text-stamp">{streak > 0 ? <><Flame className="size-4" />{streak} {daysWord(streak)} подряд</> : "Начните серию сегодня"}</p><p className="text-xs text-muted">{weekDone}/{weekPossible} на этой неделе</p></>}</div>
+      <div className="min-w-0 flex-1 pt-1">{editing ? <form onSubmit={(e) => { e.preventDefault(); save(); }}><input value={name} autoFocus maxLength={40} onChange={(e) => { setName(e.target.value); setError(null); }} className="h-10 w-full rounded-lg bg-bg px-2 text-base text-ink outline-none" />{error ? <p className="text-xs text-today">{error}</p> : null}</form> : <><h3 className="truncate text-base font-semibold text-ink">{habit.name}</h3><p className="mt-0.5 flex items-center gap-1 text-sm text-stamp">{streak > 0 ? <><Flame className="size-4" />{streak} {daysWord(streak)} подряд</> : "Начните серию сегодня"}</p><p className="text-xs text-muted">{weekDone}/{weekPossible} дней на этой неделе</p><p className="mt-1 text-xs text-muted">Цель: {target} {target === 1 ? "раз" : "раза"} в день</p></>}</div>
       <div className="flex shrink-0">{confirmDelete ? <><button type="button" onClick={() => { const snapshot = remove(habit.id); if (snapshot) onRemoved(snapshot); }} className="h-9 px-2 text-xs font-medium text-today">Удалить</button><button type="button" onClick={() => setConfirmDelete(false)} className="h-9 px-2 text-xs text-ink">Нет</button></> : <><button type="button" aria-label={editing ? "Сохранить" : "Переименовать"} onClick={() => { if (editing) save(); else { setName(habit.name); setEditing(true); } }} className="flex size-9 items-center justify-center rounded-full text-muted">{editing ? <Check className="size-4" /> : <Pencil className="size-4" />}</button><button type="button" aria-label="Удалить привычку" onClick={() => { setConfirmDelete(true); setEditing(false); }} className="flex size-9 items-center justify-center rounded-full text-muted"><Trash2 className="size-4" /></button></>}</div>
     </div>
     <div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const key = formatKey(day); const future = key > todayKey; const marked = done.has(key); const isToday = key === todayKey; return <div key={key} className="flex flex-col items-center gap-1"><span className={`text-[10px] ${isToday ? "font-semibold text-today" : "text-muted"}`}>{weekdayLabel(day)}</span><button type="button" disabled={future} aria-pressed={marked} aria-label={`${habit.name}, ${formatLong(day)}: ${marked ? "выполнена" : "не выполнена"}`} onClick={() => toggle(habit.id, key)} className={`flex size-9 items-center justify-center rounded-full text-lg transition-transform active:scale-90 disabled:opacity-30 ${isToday ? "ring-2 ring-today" : ""}`}>{future ? <span className="size-1.5 rounded-full bg-line" /> : marked ? <span className="font-semibold text-done">✓</span> : <span className="text-muted">×</span>}</button></div>; })}</div>
-    <button type="button" onClick={() => toggle(habit.id, todayKey)} className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium transition-transform active:scale-[0.98] ${done.has(todayKey) ? "bg-bg text-stamp" : "bg-stamp text-on-stamp"}`}>{done.has(todayKey) ? <><Check className="size-4" />Выполнено сегодня · отменить</> : <><Check className="size-4" />Отметить выполнение</>}</button>
+    <div className="mt-3 flex items-center gap-2"><button type="button" aria-label="Уменьшить дневную цель" onClick={() => setDailyTarget(habit.id, Math.max(1, target - 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">−</button><div className="min-w-0 flex-1 text-center"><p className="text-sm font-semibold text-ink">{completedToday} / {target}</p><p className="text-[10px] text-muted">выполнений сегодня</p></div><button type="button" aria-label="Увеличить дневную цель" onClick={() => setDailyTarget(habit.id, Math.min(20, target + 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">+</button><button type="button" disabled={completedToday >= target} onClick={() => setDailyCount(habit.id, todayKey, completedToday + 1)} className="flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-stamp px-2 text-xs font-medium text-on-stamp disabled:opacity-50"><Plus className="size-4" />Добавить</button></div><button type="button" onClick={() => setDailyCount(habit.id, todayKey, 0)} disabled={completedToday === 0} className="mt-2 w-full text-center text-xs text-muted disabled:opacity-40">Сбросить отметки за сегодня</button>
   </article>;
 }
 
@@ -341,8 +375,33 @@ function GoalCard({ goal }: { goal: Goal }) {
 }
 
 function TrackingPanel({ habits, logs, todayKey, weekDays }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[] }) {
-  const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.filter((habit) => logs[`${habit.id}|${formatKey(day)}`]).length, 0);
-  const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).length * habits.length;
+  const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + dailyCount(logs, habit.id, formatKey(day)), 0), 0);
+  const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + (habit.dailyTarget ?? 1), 0), 0);
   const percent = possibleThisWeek ? Math.round((completedThisWeek / possibleThisWeek) * 100) : 0;
-  return <section className="mt-6"><h2 className="font-display text-3xl font-semibold text-ink">Отслеживание</h2><p className="mt-1 text-sm text-muted">Сводка по вашим привычкам.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-muted">Отметок всего</p><p className="mt-1 font-display text-4xl font-semibold text-ink">{Object.keys(logs).length}</p></div><div className="rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-muted">Привычек</p><p className="mt-1 font-display text-4xl font-semibold text-ink">{habits.length}</p></div></div><div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-muted">Эта неделя</p><p className="mt-1 font-display text-4xl font-semibold text-ink">{percent}%</p><div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-xs text-muted">{completedThisWeek} выполнений из {possibleThisWeek} возможных</p></div><div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.filter((habit) => logs[`${habit.id}|${formatKey(day)}`]).length; const ratio = habits.length ? count / habits.length : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp" style={{ height: `${Math.max(ratio * 100, count ? 8 : 0)}%` }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div></section>;
+  const today = new Date(todayKey + "T12:00:00");
+  const monthDays = Array.from({ length: 35 }, (_, index) => addDays(today, index - 34));
+  const activeDays = monthDays.filter((day) => habits.some((habit) => dailyCount(logs, habit.id, formatKey(day)) > 0)).length;
+  const dailyTotals: Record<string, number> = {};
+  for (const habit of habits) for (const day of doneDates(logs, habit.id)) dailyTotals[day] = (dailyTotals[day] ?? 0) + dailyCount(logs, habit.id, day);
+  const bestDay = Object.entries(dailyTotals).sort((a, b) => b[1] - a[1])[0];
+  const bestStreak = habits.reduce((best, habit) => {
+    const dates = [...doneDates(logs, habit.id)].sort(); let run = 0; let previous = "";
+    for (const date of dates) { const current = new Date(date + "T12:00:00"); const prior = previous ? new Date(previous + "T12:00:00") : null; run = prior && (current.getTime() - prior.getTime()) / 86400000 === 1 ? run + 1 : 1; best = Math.max(best, run); previous = date; }
+    return best;
+  }, 0);
+  return <section className="mt-6 page-enter">
+    <h2 className="font-display text-3xl font-semibold text-ink">Отслеживание</h2><p className="mt-1 text-sm text-muted">Твоя активность и прогресс.</p>
+    <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-muted">Отметок всего</p><p className="mt-1 font-display text-4xl font-semibold text-ink">{Object.keys(logs).length}</p></div>
+      <div className="rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-muted">Активных дней</p><p className="mt-1 font-display text-4xl font-semibold text-ink">{activeDays}</p><p className="text-xs text-muted">за последние 35 дней</p></div>
+    </div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between"><p className="text-sm text-muted">Эта неделя</p><strong className="font-display text-3xl text-ink">{percent}%</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp progress-fill" style={{ width: percent + "%" }} /></div><p className="mt-2 text-xs text-muted">{completedThisWeek} выполнений из {possibleThisWeek} возможных</p></div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card">
+      <div className="flex items-center justify-between"><h3 className="font-medium text-ink">Карта активности</h3><span className="text-xs text-muted">Последние 35 дней</span></div>
+      <div className="mt-4 grid grid-cols-7 gap-1.5">{monthDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; const future = formatKey(day) > todayKey; return <div key={formatKey(day)} title={formatLong(day) + ": " + count + " отметок"} className={"heat-cell " + (future ? "heat-future" : "")} style={{ opacity: future ? 0.22 : count ? 0.3 + ratio * 0.7 : 0.18 }}><span>{day.getDate()}</span></div>; })}</div>
+      <div className="mt-3 flex items-center justify-between text-[10px] text-muted"><span>Меньше</span><div className="flex gap-1"><i className="heat-legend heat-0" /><i className="heat-legend heat-1" /><i className="heat-legend heat-2" /><i className="heat-legend heat-3" /></div><span>Больше</span></div>
+    </div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">Личные рекорды</h3><div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Лучший день</p><p className="mt-1 font-display text-2xl font-semibold text-ink">{bestDay?.[1] ?? 0}</p><p className="text-xs text-muted">{bestDay ? new Date(bestDay[0] + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "Пока нет отметок"}</p></div><div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Лучшая серия</p><p className="mt-1 font-display text-2xl font-semibold text-ink">{bestStreak}</p><p className="text-xs text-muted">дней подряд</p></div></div></div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням недели</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp progress-fill" style={{ height: Math.max(ratio * 100, count ? 8 : 0) + "%" }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div>
+  </section>;
 }
