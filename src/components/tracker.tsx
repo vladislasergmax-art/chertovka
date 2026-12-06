@@ -375,12 +375,20 @@ function GoalCard({ goal }: { goal: Goal }) {
 }
 
 function TrackingPanel({ habits, logs, todayKey, weekDays }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[] }) {
-  const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.filter((habit) => logs[habit.id + "|" + formatKey(day)]).length, 0);
-  const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).length * habits.length;
+  const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + dailyCount(logs, habit.id, formatKey(day)), 0), 0);
+  const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + (habit.dailyTarget ?? 1), 0), 0);
   const percent = possibleThisWeek ? Math.round((completedThisWeek / possibleThisWeek) * 100) : 0;
   const today = new Date(todayKey + "T12:00:00");
   const monthDays = Array.from({ length: 35 }, (_, index) => addDays(today, index - 34));
-  const activeDays = monthDays.filter((day) => habits.some((habit) => logs[habit.id + "|" + formatKey(day)])).length;
+  const activeDays = monthDays.filter((day) => habits.some((habit) => dailyCount(logs, habit.id, formatKey(day)) > 0)).length;
+  const dailyTotals: Record<string, number> = {};
+  for (const habit of habits) for (const day of doneDates(logs, habit.id)) dailyTotals[day] = (dailyTotals[day] ?? 0) + dailyCount(logs, habit.id, day);
+  const bestDay = Object.entries(dailyTotals).sort((a, b) => b[1] - a[1])[0];
+  const bestStreak = habits.reduce((best, habit) => {
+    const dates = [...doneDates(logs, habit.id)].sort(); let run = 0; let previous = "";
+    for (const date of dates) { const current = new Date(date + "T12:00:00"); const prior = previous ? new Date(previous + "T12:00:00") : null; run = prior && (current.getTime() - prior.getTime()) / 86400000 === 1 ? run + 1 : 1; best = Math.max(best, run); previous = date; }
+    return best;
+  }, 0);
   return <section className="mt-6 page-enter">
     <h2 className="font-display text-3xl font-semibold text-ink">Отслеживание</h2><p className="mt-1 text-sm text-muted">Твоя активность и прогресс.</p>
     <div className="mt-4 grid grid-cols-2 gap-3">
@@ -390,9 +398,10 @@ function TrackingPanel({ habits, logs, todayKey, weekDays }: { habits: Habit[]; 
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between"><p className="text-sm text-muted">Эта неделя</p><strong className="font-display text-3xl text-ink">{percent}%</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp progress-fill" style={{ width: percent + "%" }} /></div><p className="mt-2 text-xs text-muted">{completedThisWeek} выполнений из {possibleThisWeek} возможных</p></div>
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card">
       <div className="flex items-center justify-between"><h3 className="font-medium text-ink">Карта активности</h3><span className="text-xs text-muted">Последние 35 дней</span></div>
-      <div className="mt-4 grid grid-cols-7 gap-1.5">{monthDays.map((day) => { const count = habits.filter((habit) => logs[habit.id + "|" + formatKey(day)]).length; const ratio = habits.length ? count / habits.length : 0; const future = formatKey(day) > todayKey; return <div key={formatKey(day)} title={formatLong(day) + ": " + count + " отметок"} className={"heat-cell " + (future ? "heat-future" : "")} style={{ opacity: future ? 0.22 : count ? 0.3 + ratio * 0.7 : 0.18 }}><span>{day.getDate()}</span></div>; })}</div>
+      <div className="mt-4 grid grid-cols-7 gap-1.5">{monthDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; const future = formatKey(day) > todayKey; return <div key={formatKey(day)} title={formatLong(day) + ": " + count + " отметок"} className={"heat-cell " + (future ? "heat-future" : "")} style={{ opacity: future ? 0.22 : count ? 0.3 + ratio * 0.7 : 0.18 }}><span>{day.getDate()}</span></div>; })}</div>
       <div className="mt-3 flex items-center justify-between text-[10px] text-muted"><span>Меньше</span><div className="flex gap-1"><i className="heat-legend heat-0" /><i className="heat-legend heat-1" /><i className="heat-legend heat-2" /><i className="heat-legend heat-3" /></div><span>Больше</span></div>
     </div>
-    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням недели</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.filter((habit) => logs[habit.id + "|" + formatKey(day)]).length; const ratio = habits.length ? count / habits.length : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp progress-fill" style={{ height: Math.max(ratio * 100, count ? 8 : 0) + "%" }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">Личные рекорды</h3><div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Лучший день</p><p className="mt-1 font-display text-2xl font-semibold text-ink">{bestDay?.[1] ?? 0}</p><p className="text-xs text-muted">{bestDay ? new Date(bestDay[0] + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "Пока нет отметок"}</p></div><div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Лучшая серия</p><p className="mt-1 font-display text-2xl font-semibold text-ink">{bestStreak}</p><p className="text-xs text-muted">дней подряд</p></div></div></div>
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням недели</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp progress-fill" style={{ height: Math.max(ratio * 100, count ? 8 : 0) + "%" }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div>
   </section>;
 }
