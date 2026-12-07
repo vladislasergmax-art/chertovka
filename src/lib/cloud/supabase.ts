@@ -1,4 +1,16 @@
-const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const SUPABASE_URL = (() => {
+ const raw = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
+ if (!raw) return "";
+ try {
+  const url = new URL(raw);
+  url.pathname = url.pathname.replace(/\\/(?:rest\\/v1|auth\\/v1)\\/?$/, "").replace(/\\/+$/, "");
+  url.search = "";
+  url.hash = "";
+  return url.toString().replace(/\\/+$/, "");
+ } catch {
+  return raw.replace(/\\/(?:rest\\/v1|auth\\/v1)\\/?$/, "").replace(/\\/+$/, "");
+ }
+})();
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SESSION_KEY = "cherta-supabase-session";
 export type CloudUser = { id: string; email: string };
