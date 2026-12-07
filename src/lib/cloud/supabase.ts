@@ -127,7 +127,7 @@ export async function activateProCode(code: string): Promise<void> {
  const result = await authedFetch("rpc/activate_pro_code", { method: "POST", body: JSON.stringify({ p_code: code.trim().toUpperCase() }) });
  if (result?.success === false) throw new Error(result.message ?? "Код недействителен или уже использован.");
 }
-export async function hasProAccess(): Promise<boolean> { const rows = await authedFetch("pro_entitlements?select=user_id&limit=1"); return Array.isArray(rows) && rows.length > 0; }
+export async function hasProAccess(): Promise<boolean> { return await authedFetch("rpc/has_pro_access", { method: "POST", body: "{}" }) === true; }
 export async function uploadBackup(payload: HabitBackup): Promise<void> {
  const session = readSession();
  if (!session) throw new Error("Сначала войди в аккаунт.");
