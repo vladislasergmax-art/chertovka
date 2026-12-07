@@ -51,7 +51,9 @@ export async function activateProCode(code: string): Promise<void> {
 }
 export async function hasProAccess(): Promise<boolean> { const rows = await authedFetch("pro_entitlements?select=user_id&limit=1"); return Array.isArray(rows) && rows.length > 0; }
 export async function uploadBackup(payload: HabitBackup): Promise<void> {
- await authedFetch("user_backups?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ payload, updated_at: new Date().toISOString() }) });
+ const session = readSession();
+ if (!session) throw new Error("Сначала войди в аккаунт.");
+ await authedFetch("user_backups?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ user_id: session.user.id, payload, updated_at: new Date().toISOString() }) });
 }
 export async function downloadBackup(): Promise<{ payload: HabitBackup; updated_at: string } | null> {
  const rows = await authedFetch("user_backups?select=payload,updated_at&limit=1"); return Array.isArray(rows) && rows[0] ? rows[0] : null;
