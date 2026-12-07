@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "mobile/**"
+      - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - "vite.mobile.config.ts"
