@@ -49,6 +49,7 @@ jobs:
         run: |
           npm run build:mobile
           npx cap add android
+          node scripts/configure-android-deeplink.mjs
           npx cap sync android
 
       - name: Build APK
