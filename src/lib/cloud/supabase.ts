@@ -1,3 +1,4 @@
+// Accept the Supabase project URL even if the CI secret accidentally includes an API path.
 const SUPABASE_URL = (() => {
  const raw = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
  if (!raw) return "";
