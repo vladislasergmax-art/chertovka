@@ -25,6 +25,7 @@ const SUPABASE_URL = (() => {
 })();
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SESSION_KEY = "cherta-supabase-session";
+export const AUTH_CALLBACK_URL = "cherta://auth/callback";
 export type CloudUser = { id: string; email: string };
 type Session = { access_token: string; refresh_token: string; expires_at?: number; user: CloudUser };
 export type HabitBackup = { habits: unknown[]; goals: unknown[]; logs: Record<string, true>; recent: string[]; history: unknown[]; journal: Record<string, string> };
@@ -41,11 +42,40 @@ async function authRequest(path: string, body?: unknown, token?: string) {
 function toSession(data: any): Session { return { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at ?? (data.expires_in ? Math.floor(Date.now()/1000)+data.expires_in : undefined), user: { id: data.user.id, email: data.user.email ?? "" } }; }
 export async function signUp(email: string, password: string): Promise<{ needsEmailConfirmation: boolean }> {
  if (!cloudConfigured) throw new Error("Облачная авторизация ещё не настроена.");
- const data = await authRequest("signup", { email: email.trim(), password });
+ const data = await authRequest(`signup?redirect_to=${encodeURIComponent(AUTH_CALLBACK_URL)}`, { email: email.trim(), password });
  if (data.access_token && data.refresh_token && data.user) writeSession(toSession(data));
  return { needsEmailConfirmation: !data.access_token };
 }
-export async function signIn(email: string, password: string): Promise<CloudUser> {
+
+/** Complete a Supabase implicit-flow callback delivered by Android deep linking. */
+export async function handleAuthCallbackUrl(rawUrl: string): Promise<void> {
+ if (!rawUrl.startsWith("cherta://auth/callback")) return;
+ const callback = new URL(rawUrl);
+ const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
+ const query = callback.searchParams;
+ const errorCode = params.get("error_code") ?? query.get("error_code");
+ const errorDescription = params.get("error_description") ?? query.get("error_description");
+ if (errorCode || errorDescription) {
+  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { error: errorDescription ? decodeURIComponent(errorDescription.replace(/\\+/g, " ")) : errorCode ?? "Не удалось подтвердить почту." } }));
+  return;
+ }
+ const accessToken = params.get("access_token");
+ const refreshToken = params.get("refresh_token");
+ if (!accessToken || !refreshToken) {
+  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { error: "Ссылка подтверждения не содержит данных авторизации. Запроси новое письмо." } }));
+  return;
+ }
+ const user = await authRequest("user", undefined, accessToken);
+ const expiresIn = Number(params.get("expires_in") ?? 3600);
+ writeSession({
+  access_token: accessToken,
+  refresh_token: refreshToken,
+  expires_at: Math.floor(Date.now() / 1000) + (Number.isFinite(expiresIn) ? expiresIn : 3600),
+  user: { id: user.id, email: user.email ?? "" },
+ });
+ window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { success: true } }));
+}
+\nexport async function signIn(email: string, password: string): Promise<CloudUser> {
  if (!cloudConfigured) throw new Error("Облачная авторизация ещё не настроена.");
  const data = await authRequest("token?grant_type=password", { email: email.trim(), password });
  const session = toSession(data); writeSession(session); return session.user;
