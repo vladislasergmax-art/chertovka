@@ -8,6 +8,8 @@ alter table public.user_backups enable row level security;
 drop policy if exists "Users manage their own backup" on public.user_backups;
 create policy "Users manage their own backup" on public.user_backups for all to authenticated
  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.user_backups to authenticated;
+revoke all on public.user_backups from anon;
 create table if not exists public.pro_codes (
  id uuid primary key default gen_random_uuid(), code_hash text not null unique,
  created_at timestamptz not null default now(), redeemed_by uuid references auth.users(id) on delete set null,
@@ -22,6 +24,8 @@ create table if not exists public.pro_entitlements (
 alter table public.pro_entitlements enable row level security;
 drop policy if exists "Users read their own PRO status" on public.pro_entitlements;
 create policy "Users read their own PRO status" on public.pro_entitlements for select to authenticated using (auth.uid() = user_id);
+grant select on public.pro_entitlements to authenticated;
+revoke all on public.pro_entitlements from anon;
 create or replace function public.activate_pro_code(p_code text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_user uuid := auth.uid(); v_code public.pro_codes%rowtype;
