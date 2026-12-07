@@ -328,7 +328,7 @@ export function Tracker() {
                     const entry = deckItems[index];
                     const isActive = offset === 0;
                     return <div key={`mixed-layer-${offset}`} className={`habit-layer ${isActive ? "habit-layer-active" : ""}`} style={{ zIndex: isActive ? 5 : 4 - Math.abs(offset), transform: `translate(${offset * 8}px, ${Math.abs(offset) * 9}px) scale(${isActive ? 1 : 0.97 - Math.abs(offset) * 0.012})`, opacity: 1 }}>
-                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} completionEffect={completionEffect} previewKey={completionPreviewKey} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
+                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} completionEffect={completionEffect} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
                     </div>;
                   })}
                 </div>
@@ -403,7 +403,7 @@ export function Tracker() {
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Прозрачность элементов</p><p className="mt-2 text-sm leading-5 text-muted">{Math.round(surfaceOpacity * 100)}% {!isPro ? "· PRO" : ""}</p><input aria-label="Прозрачность карточек" type="range" min="0.5" max="1" step="0.05" value={surfaceOpacity} disabled={!isPro} onChange={(event) => setSurfaceOpacity(Number(event.target.value))} className="mt-4 w-full accent-stamp" /></div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Свой фон</p><p className="mt-2 text-sm leading-5 text-muted">Собственный фон из галереи · до 1,5 МБ {!isPro ? "· Черта PRO" : ""}.</p><input type="file" accept="image/*" disabled={!isPro} onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1.5 * 1024 * 1024) { window.alert("Файл слишком большой. Выбери изображение до 1,5 МБ."); event.target.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setWallpaper(reader.result); }; reader.readAsDataURL(file); }} className="mt-4 block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-bg file:px-3 file:py-2 file:text-ink" />{wallpaper ? <button type="button" onClick={() => setWallpaper("")} className="mt-3 text-sm font-medium text-today">Убрать фон</button> : null}</div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Живые обои</p><p className="mt-2 text-sm leading-5 text-muted">Анимированный фон внутри приложения.</p><div className="mt-4 grid grid-cols-2 gap-2">{([{id:"none",label:"Без анимации"},{id:"aurora",label:"Северное сияние"},{id:"waves",label:"Волны"},{id:"stars",label:"Звёзды"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={liveWallpaper === item.id} disabled={item.id !== "none" && !isPro} onClick={() => setLiveWallpaper(item.id)} className={`rounded-xl border px-3 py-3 text-xs ${liveWallpaper === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"} ${item.id !== "none" && !isPro ? "opacity-50" : ""}`}>{item.label}{item.id !== "none" && !isPro ? " 🔒" : ""}</button>)}</div></div>
-            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-2"><p className="font-medium text-ink">Эффект выполнения</p><span className="text-xs text-stamp">PRO</span></div><p className="mt-2 text-sm leading-5 text-muted">Анимация при отметке привычки.</p><div className="mt-4 grid grid-cols-3 gap-2">{([{id:"pulse",label:"Пульс"},{id:"glow",label:"Свечение"},{id:"bounce",label:"Пружина"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={completionEffect === item.id} onClick={() => { if (item.id !== "pulse" && !isPro) { window.alert("Дополнительные эффекты доступны в Черта PRO."); return; } setCompletionEffect(item.id); setCompletionPreviewKey((key) => key + 1); }} className={`rounded-xl border px-2 py-3 text-xs transition-all duration-200 ${completionEffect === item.id ? "border-stamp bg-bg text-stamp shadow-[0_0_0_2px_var(--color-stamp)]" : "border-line text-muted"}`}>{item.label}{item.id !== "pulse" && !isPro ? " 🔒" : ""}</button>)}</div></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-2"><p className="font-medium text-ink">Эффект выполнения</p><span className="text-xs text-stamp">PRO</span></div><p className="mt-2 text-sm leading-5 text-muted">Анимация при отметке привычки.</p><div className="mt-4 grid grid-cols-3 gap-2">{([{id:"pulse",label:"Пульс"},{id:"glow",label:"Свечение"},{id:"bounce",label:"Пружина"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={completionEffect === item.id} onClick={() => { if (item.id !== "pulse" && !isPro) { window.alert("Дополнительные эффекты доступны в Черта PRO."); return; } setCompletionEffect(item.id); setCompletionPreviewKey((key) => key + 1); }} className={`rounded-xl border px-2 py-3 text-xs transition-all duration-200 ${completionEffect === item.id ? "border-stamp bg-bg text-stamp shadow-[0_0_0_2px_var(--color-stamp)]" : "border-line text-muted"}`}>{item.label}{item.id !== "pulse" && !isPro ? " 🔒" : ""}</button>)}</div><div className="mt-3 rounded-xl bg-bg p-3"><p className="mb-2 text-[11px] text-muted">Предпросмотр выбранного эффекта</p><button key={completionPreviewKey} type="button" className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp px-3 text-xs font-semibold text-on-stamp ${completionPreviewKey > 0 ? (completionEffect === "pulse" ? "completion-pop" : completionEffect === "glow" ? "completion-glow" : "completion-bounce") : ""}`}><Check className="size-4" />Пример выполнения</button></div></div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
               <div className="flex items-center justify-between gap-2"><p className="font-medium text-ink">Персонализация привычек</p><span className="flex items-center gap-1 text-xs text-stamp"><Crown className="size-3.5"/>PRO</span></div>
               <p className="mt-2 text-sm leading-5 text-muted">Свои цвета, изображения на карточках и порядок привычек.</p>
@@ -438,8 +438,8 @@ export function Tracker() {
   );
 }
 
-function HabitCard({ habit, isPro, completionEffect, previewKey, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
-  habit: Habit; isPro: boolean; completionEffect: "pulse" | "glow" | "bounce"; previewKey: number; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
+function HabitCard({ habit, isPro, completionEffect, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
+  habit: Habit; isPro: boolean; completionEffect: "pulse" | "glow" | "bounce"; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
   onRemoved: (snapshot: RemovedHabit) => void; onSticker: () => void;
 }) {
   const rename = useHabitStore((state) => state.rename);
@@ -453,12 +453,11 @@ function HabitCard({ habit, isPro, completionEffect, previewKey, logs, todayKey,
   function playCompletion() {
     setCompletionPulse(false);
     if (previewTimer.current) clearTimeout(previewTimer.current);
-    previewTimer.current = setTimeout(() => setCompletionPulse(true), 20);
-    previewTimer.current = setTimeout(() => setCompletionPulse(false), completionEffect === "glow" ? 900 : 760);
+    previewTimer.current = setTimeout(() => {
+      setCompletionPulse(true);
+      previewTimer.current = setTimeout(() => setCompletionPulse(false), completionEffect === "glow" ? 880 : 740);
+    }, 20);
   }
-  useEffect(() => {
-    if (previewKey > 0) playCompletion();
-  }, [previewKey]);
   useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(habit.name);
