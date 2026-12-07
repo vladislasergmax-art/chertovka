@@ -306,8 +306,8 @@ button {
   border-radius: 1.55rem;
   background: color-mix(in srgb, var(--color-surface) 90%, transparent);
   box-shadow: 0 10px 32px -12px color-mix(in srgb, #000 34%, transparent), 0 2px 8px -3px color-mix(in srgb, #000 16%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  /* Avoid a full-screen backdrop blur on every scroll frame in Android WebView. */
+  background: color-mix(in srgb, var(--color-surface) 97%, transparent);
 }
 
 .bottom-nav-indicator {
@@ -419,7 +419,7 @@ button {
 /* Custom card treatments, transparency and wallpaper support. */
 :root { --surface-opacity: .94; --app-wallpaper: none; }
 .bg-surface { background-color: color-mix(in srgb, var(--color-surface) var(--surface-opacity), transparent); }
-:root[data-card-style="glass"] .bg-surface { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent); box-shadow: 0 8px 30px -14px color-mix(in srgb, #000 35%, transparent); }
+:root[data-card-style="glass"] .bg-surface { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid color-mix(in srgb, var(--color-ink) 9%, transparent); box-shadow: 0 8px 30px -14px color-mix(in srgb, #000 35%, transparent); }
 :root[data-card-style="outline"] .bg-surface { border: 1px solid var(--color-line); box-shadow: none; }
 :root[data-card-style="classic"] .bg-surface { box-shadow: var(--shadow-card); }
 @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
@@ -539,7 +539,6 @@ button {
   inset: -12%;
   z-index: -1;
   pointer-events: none;
-  will-change: transform, opacity, background-position;
 }
 
 /* Stars: dense sky across the full viewport, with slow drifting and twinkling. */
@@ -584,7 +583,6 @@ button {
 :root[data-live-wallpaper="aurora"] body::before {
   inset: -35% -25%;
   opacity: .9;
-  filter: blur(34px) saturate(1.35);
   background:
     radial-gradient(ellipse 24% 58% at 18% 55%, rgba(40,255,174,.58), transparent 72%),
     radial-gradient(ellipse 18% 68% at 42% 42%, rgba(43,211,190,.48), transparent 72%),
@@ -595,7 +593,6 @@ button {
 :root[data-live-wallpaper="aurora"] body::after {
   inset: -30% -20%;
   opacity: .6;
-  filter: blur(48px);
   background:
     linear-gradient(112deg, transparent 20%, rgba(74,255,190,.2) 36%, transparent 48%),
     linear-gradient(78deg, transparent 38%, rgba(103,125,255,.24) 52%, transparent 66%),
@@ -615,7 +612,6 @@ button {
   background:
     radial-gradient(ellipse at 50% 0%, rgba(103,220,255,.42), transparent 58%),
     linear-gradient(180deg, rgba(31,157,196,.48), rgba(8,51,91,.12) 65%, transparent);
-  filter: blur(12px);
   transform-origin: 50% 0;
   animation: wave-roll 13s ease-in-out infinite;
 }
@@ -625,7 +621,6 @@ button {
   background:
     radial-gradient(ellipse at 50% 0%, rgba(65,195,220,.34), transparent 60%),
     linear-gradient(180deg, rgba(16,111,163,.38), rgba(5,35,69,.2) 70%, transparent);
-  filter: blur(18px);
   transform-origin: 50% 0;
   animation: wave-roll 17s ease-in-out infinite reverse;
 }
@@ -692,4 +687,24 @@ button {
 @media (prefers-reduced-motion: reduce) {
   :root[data-live-wallpaper] body,
   .completion-pop, .completion-glow, .completion-bounce { animation: none; }
+}
+
+
+/* Android WebView performance: preserve the look while avoiding expensive
+   large-area filters and continuous paint work on mobile GPUs. */
+@media (max-width: 768px) and (pointer: coarse) {
+  :root[data-card-style="glass"] .bg-surface {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  }
+  .bottom-nav-track {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .heat-cell,
+  .progress-ring,
+  .progress-fill {
+    transition-duration: 140ms;
+  }
 }
