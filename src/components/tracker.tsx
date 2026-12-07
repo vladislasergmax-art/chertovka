@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight,
-  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Download, Sparkles, Crown, Lock,
+  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Download, Sparkles, Crown,
 } from "lucide-react";
 import { StickerSheet } from "@/components/sticker-sheet";
 import { AccountPanel } from "@/components/account-panel";
