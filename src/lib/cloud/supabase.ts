@@ -3,12 +3,12 @@ const SUPABASE_URL = (() => {
  if (!raw) return "";
  try {
   const url = new URL(raw);
-  url.pathname = url.pathname.replace(/\\/(?:rest\\/v1|auth\\/v1)\\/?$/, "").replace(/\\/+$/, "");
+  url.pathname = url.pathname.replace(/\/(?:rest\/v1|auth\/v1)\/?$/, "").replace(/\/+$/, "");
   url.search = "";
   url.hash = "";
-  return url.toString().replace(/\\/+$/, "");
+  return url.toString().replace(/\/+$/, "");
  } catch {
-  return raw.replace(/\\/(?:rest\\/v1|auth\\/v1)\\/?$/, "").replace(/\\/+$/, "");
+  return raw.replace(/\/(?:rest\/v1|auth\/v1)\/?$/, "").replace(/\/+$/, "");
  }
 })();
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
