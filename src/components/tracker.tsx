@@ -5,6 +5,7 @@ import {
   Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Download, Sparkles,
 } from "lucide-react";
 import { StickerSheet } from "@/components/sticker-sheet";
+import { AccountPanel } from "@/components/account-panel";
 import {
   addDays, currentStreak, daysWord, formatKey, formatLong, formatWeekRange,
   startOfWeek, weekdayLabel,
@@ -364,6 +365,7 @@ export function Tracker() {
           ) : null}
 
           {tab === "settings" ? <section className="mt-6 page-enter"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
+            <AccountPanel />
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
               <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">Оформление</span></div>
               <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
@@ -379,7 +381,7 @@ export function Tracker() {
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Вибрация при выполнении</p><p className="mt-1 text-sm text-muted">Короткий тактильный отклик</p></div><button type="button" role="switch" aria-checked={vibrationEnabled} onClick={() => setVibrationEnabled((value) => !value)} className={`h-8 w-14 rounded-full p-1 transition-colors ${vibrationEnabled ? "bg-stamp" : "bg-line"}`}><span className={`block size-6 rounded-full bg-white transition-transform ${vibrationEnabled ? "translate-x-6" : ""}`} /></button></div></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Резервная копия</p><p className="mt-1 text-sm text-muted">Сохрани привычки, отметки, историю, дневник и оформление в JSON-файл.</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={exportBackup} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp"><Download className="size-4" />Экспорт</button><label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium text-ink"><Sparkles className="size-4" />Восстановить<input type="file" accept="application/json,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importBackup(file); event.currentTarget.value = ""; }} /></label></div></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Иконки привычек</p><p className="mt-1 text-sm text-muted">Нажми на эмодзи в карточке привычки, чтобы выбрать другой значок из набора стикеров.</p></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Привычки, отметки и цели сохраняются локально на этом устройстве. Регистрация и облачная синхронизация не требуются.</p></div>
+            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Без аккаунта данные хранятся на устройстве. После входа можно сохранить резервную копию в облако и восстановить её на другом телефоне.</p></div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
           </section> : null}
         </>
