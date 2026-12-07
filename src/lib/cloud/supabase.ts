@@ -1,15 +1,26 @@
-// Accept the Supabase project URL even if the CI secret accidentally includes an API path.
+// Normalize a project URL even if a CI secret accidentally includes an API path.
+function stripSupabaseApiPath(value: string): string {
+ let result = value.trim();
+ while (result.endsWith("/")) result = result.slice(0, -1);
+ for (const suffix of ["/rest/v1", "/auth/v1"]) {
+  if (result.endsWith(suffix)) {
+   result = result.slice(0, -suffix.length);
+   break;
+  }
+ }
+ return result;
+}
 const SUPABASE_URL = (() => {
  const raw = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
  if (!raw) return "";
  try {
   const url = new URL(raw);
-  url.pathname = url.pathname.replace(/\/(?:rest\/v1|auth\/v1)\/?$/, "").replace(/\/+$/, "");
+  url.pathname = stripSupabaseApiPath(url.pathname);
   url.search = "";
   url.hash = "";
-  return url.toString().replace(/\/+$/, "");
+  return url.toString().replace(/\/$/, "");
  } catch {
-  return raw.replace(/\/(?:rest\/v1|auth\/v1)\/?$/, "").replace(/\/+$/, "");
+  return stripSupabaseApiPath(raw);
  }
 })();
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
