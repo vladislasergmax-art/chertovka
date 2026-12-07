@@ -37,10 +37,29 @@ export async function getCurrentUser(): Promise<CloudUser | null> {
  try { const user = await authRequest("user", undefined, session.access_token); return { id: user.id, email: user.email ?? session.user.email }; }
  catch { writeSession(null); return null; }
 }
+async function refreshSession(force = false): Promise<Session> {
+ let session = readSession();
+ if (!session) throw new Error("Сначала войди в аккаунт.");
+ const expiresSoon = session.expires_at !== undefined && session.expires_at < Math.floor(Date.now() / 1000) + 60;
+ if (!force && !expiresSoon) return session;
+ try {
+  const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: session.refresh_token });
+  session = toSession(refreshed);
+  writeSession(session);
+  return session;
+ } catch {
+  writeSession(null);
+  throw new Error("Сессия истекла. Войди в аккаунт заново.");
+ }
+}
 async function authedFetch(path: string, init: RequestInit = {}) {
- const session = readSession(); if (!session) throw new Error("Сначала войди в аккаунт.");
- const headers = { ...apiHeaders(session.access_token), ...(init.headers ?? {}) };
- const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers });
+ let session = await refreshSession();
+ const send = (current: Session) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { ...apiHeaders(current.access_token), ...(init.headers ?? {}) } });
+ let response = await send(session);
+ if (response.status === 401) {
+  session = await refreshSession(true);
+  response = await send(session);
+ }
  const body = await response.json().catch(() => ({}));
  if (!response.ok) throw new Error(body.message ?? body.details ?? body.hint ?? "Ошибка облачного сервиса");
  return body;
