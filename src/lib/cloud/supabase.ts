@@ -56,7 +56,7 @@ export async function handleAuthCallbackUrl(rawUrl: string): Promise<void> {
  const errorCode = params.get("error_code") ?? query.get("error_code");
  const errorDescription = params.get("error_description") ?? query.get("error_description");
  if (errorCode || errorDescription) {
-  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { error: errorDescription ? decodeURIComponent(errorDescription.replace(/\\+/g, " ")) : errorCode ?? "Не удалось подтвердить почту." } }));
+  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { error: errorDescription ?? errorCode ?? "Не удалось подтвердить почту." } }));
   return;
  }
  const accessToken = params.get("access_token");
@@ -75,7 +75,11 @@ export async function handleAuthCallbackUrl(rawUrl: string): Promise<void> {
  });
  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { success: true } }));
 }
-\nexport async function signIn(email: string, password: string): Promise<CloudUser> {
+\nexport async function resendSignupConfirmation(email: string): Promise<void> {
+ await authRequest(`resend?redirect_to=${encodeURIComponent(AUTH_CALLBACK_URL)}`, { type: "signup", email: email.trim() });
+}
+
+export async function signIn(email: string, password: string): Promise<CloudUser> {
  if (!cloudConfigured) throw new Error("Облачная авторизация ещё не настроена.");
  const data = await authRequest("token?grant_type=password", { email: email.trim(), password });
  const session = toSession(data); writeSession(session); return session.user;
