@@ -75,7 +75,8 @@ export async function handleAuthCallbackUrl(rawUrl: string): Promise<void> {
  });
  window.dispatchEvent(new CustomEvent("cherta-auth-callback", { detail: { success: true } }));
 }
-\nexport async function resendSignupConfirmation(email: string): Promise<void> {
+
+export async function resendSignupConfirmation(email: string): Promise<void> {
  await authRequest(`resend?redirect_to=${encodeURIComponent(AUTH_CALLBACK_URL)}`, { type: "signup", email: email.trim() });
 }
 
