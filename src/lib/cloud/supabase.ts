@@ -1,0 +1,58 @@
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
+const SESSION_KEY = "cherta-supabase-session";
+export type CloudUser = { id: string; email: string };
+type Session = { access_token: string; refresh_token: string; expires_at?: number; user: CloudUser };
+export type HabitBackup = { habits: unknown[]; goals: unknown[]; logs: Record<string, true>; recent: string[]; history: unknown[]; journal: Record<string, string> };
+export const cloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+function readSession(): Session | null { try { const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) as Session : null; } catch { return null; } }
+function writeSession(session: Session | null) { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); }
+function apiHeaders(token?: string): HeadersInit { return { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token ?? SUPABASE_ANON_KEY}`, "Content-Type": "application/json" }; }
+async function authRequest(path: string, body?: unknown, token?: string) {
+ const response = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, { method: body === undefined ? "GET" : "POST", headers: apiHeaders(token), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+ const result = await response.json().catch(() => ({}));
+ if (!response.ok) throw new Error(result.msg ?? result.message ?? result.error_description ?? result.error ?? "Ошибка авторизации");
+ return result;
+}
+function toSession(data: any): Session { return { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at ?? (data.expires_in ? Math.floor(Date.now()/1000)+data.expires_in : undefined), user: { id: data.user.id, email: data.user.email ?? "" } }; }
+export async function signUp(email: string, password: string): Promise<{ needsEmailConfirmation: boolean }> {
+ if (!cloudConfigured) throw new Error("Облачная авторизация ещё не настроена.");
+ const data = await authRequest("signup", { email: email.trim(), password });
+ if (data.access_token && data.refresh_token && data.user) writeSession(toSession(data));
+ return { needsEmailConfirmation: !data.access_token };
+}
+export async function signIn(email: string, password: string): Promise<CloudUser> {
+ if (!cloudConfigured) throw new Error("Облачная авторизация ещё не настроена.");
+ const data = await authRequest("token?grant_type=password", { email: email.trim(), password });
+ const session = toSession(data); writeSession(session); return session.user;
+}
+export async function signOut(): Promise<void> { const session = readSession(); if (session?.access_token) await authRequest("logout", {}, session.access_token).catch(() => undefined); writeSession(null); }
+export async function requestPasswordReset(email: string): Promise<void> { await authRequest("recover", { email: email.trim() }); }
+export async function getCurrentUser(): Promise<CloudUser | null> {
+ let session = readSession(); if (!session) return null;
+ if (session.expires_at && session.expires_at < Math.floor(Date.now()/1000)+60) {
+  try { const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: session.refresh_token }); session = toSession(refreshed); writeSession(session); }
+  catch { writeSession(null); return null; }
+ }
+ try { const user = await authRequest("user", undefined, session.access_token); return { id: user.id, email: user.email ?? session.user.email }; }
+ catch { writeSession(null); return null; }
+}
+async function authedFetch(path: string, init: RequestInit = {}) {
+ const session = readSession(); if (!session) throw new Error("Сначала войди в аккаунт.");
+ const headers = { ...apiHeaders(session.access_token), ...(init.headers ?? {}) };
+ const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...init, headers });
+ const body = await response.json().catch(() => ({}));
+ if (!response.ok) throw new Error(body.message ?? body.details ?? body.hint ?? "Ошибка облачного сервиса");
+ return body;
+}
+export async function activateProCode(code: string): Promise<void> {
+ const result = await authedFetch("rpc/activate_pro_code", { method: "POST", body: JSON.stringify({ p_code: code.trim().toUpperCase() }) });
+ if (result?.success === false) throw new Error(result.message ?? "Код недействителен или уже использован.");
+}
+export async function hasProAccess(): Promise<boolean> { const rows = await authedFetch("pro_entitlements?select=user_id&limit=1"); return Array.isArray(rows) && rows.length > 0; }
+export async function uploadBackup(payload: HabitBackup): Promise<void> {
+ await authedFetch("user_backups?on_conflict=user_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ payload, updated_at: new Date().toISOString() }) });
+}
+export async function downloadBackup(): Promise<{ payload: HabitBackup; updated_at: string } | null> {
+ const rows = await authedFetch("user_backups?select=payload,updated_at&limit=1"); return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
