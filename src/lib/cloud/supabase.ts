@@ -25,7 +25,7 @@ const SUPABASE_URL = (() => {
 })();
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SESSION_KEY = "cherta-supabase-session";
-export const AUTH_CALLBACK_URL = "cherta://auth/callback";
+export const AUTH_CALLBACK_URL = "app.cherta.habits://auth/callback";
 export type CloudUser = { id: string; email: string };
 type Session = { access_token: string; refresh_token: string; expires_at?: number; user: CloudUser };
 export type HabitBackup = { habits: unknown[]; goals: unknown[]; logs: Record<string, true>; recent: string[]; history: unknown[]; journal: Record<string, string> };
@@ -49,7 +49,7 @@ export async function signUp(email: string, password: string): Promise<{ needsEm
 
 /** Complete a Supabase implicit-flow callback delivered by Android deep linking. */
 export async function handleAuthCallbackUrl(rawUrl: string): Promise<void> {
- if (!rawUrl.startsWith("cherta://auth/callback")) return;
+ if (!rawUrl.startsWith("app.cherta.habits://auth/callback")) return;
  const callback = new URL(rawUrl);
  const params = new URLSearchParams(callback.hash.replace(/^#/, ""));
  const query = callback.searchParams;
