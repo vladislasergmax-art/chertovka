@@ -430,8 +430,8 @@ export function Tracker() {
   );
 }
 
-function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
-  habit: Habit; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
+function HabitCard({ habit, isPro, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
+  habit: Habit; isPro: boolean; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
   onRemoved: (snapshot: RemovedHabit) => void; onSticker: () => void;
 }) {
   const rename = useHabitStore((state) => state.rename);
@@ -454,8 +454,8 @@ function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemove
   const weekDone = weekDays.filter((day) => formatKey(day) <= todayKey && done.has(formatKey(day))).length;
   const weekPossible = weekDays.filter((day) => formatKey(day) <= todayKey).length;
   function save() { const result = rename(habit.id, name); if (result === "ok") { setEditing(false); setError(null); } else setError(resultMessage(result)); }
-  return <article className="h-full rounded-card bg-surface p-3 shadow-card" style={{ borderTop: isPro && habit.color ? `3px solid ${habit.color}` : undefined }}>\n    {isPro && habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
-    {habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
+  return <article className="h-full rounded-card bg-surface p-3 shadow-card" style={{ borderTop: isPro && habit.color ? `3px solid ${habit.color}` : undefined }}>
+    {isPro && habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
     <div className="flex items-start gap-2">
       <button type="button" onClick={onSticker} aria-label="Изменить стикер" style={isPro && habit.color ? { backgroundColor: habit.color + "22" } : undefined} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-2xl">{isPro && habit.iconImage ? <img src={habit.iconImage} alt="" className="size-full object-cover" /> : habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
       <div className="min-w-0 flex-1 pt-1">{editing ? <form onSubmit={(e) => { e.preventDefault(); save(); }}><input value={name} autoFocus maxLength={40} onChange={(e) => { setName(e.target.value); setError(null); }} className="h-10 w-full rounded-lg bg-bg px-2 text-base text-ink outline-none" />{error ? <p className="text-xs text-today">{error}</p> : null}</form> : <><h3 className="truncate text-base font-semibold text-ink">{habit.name}</h3><p className="mt-0.5 flex items-center gap-1 text-sm text-stamp">{streak > 0 ? <><Flame className="size-4" />{streak} {daysWord(streak)} подряд</> : "Начните серию сегодня"}</p><p className="text-xs text-muted">{weekDone}/{weekPossible} дней на этой неделе</p><p className="mt-1 text-xs text-muted">Цель: {target} {target === 1 ? "раз" : "раза"} в день</p></>}</div>
