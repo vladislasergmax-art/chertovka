@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { StickerSheet } from "@/components/sticker-sheet";
 import { AccountPanel } from "@/components/account-panel";
+import { getCurrentUser, hasProAccess } from "@/lib/cloud/supabase";
 import {
   addDays, currentStreak, daysWord, formatKey, formatLong, formatWeekRange,
   startOfWeek, weekdayLabel,
@@ -63,6 +64,14 @@ export function Tracker() {
   const [ready, setReady] = useState(false);
   const [proStatus, setProStatus] = useState<boolean | null>(null);
   const isPro = proStatus === true;
+  useEffect(() => {
+    let active = true;
+    void getCurrentUser().then(async (user) => {
+      const entitled = user ? await hasProAccess().catch(() => false) : false;
+      if (active) setProStatus(entitled);
+    }).catch(() => { if (active) setProStatus(false); });
+    return () => { active = false; };
+  }, []);
   function handleProChange(active: boolean) {
     setProStatus(active);
     if (!active) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); }
@@ -316,7 +325,7 @@ export function Tracker() {
                     const entry = deckItems[index];
                     const isActive = offset === 0;
                     return <div key={`mixed-layer-${offset}`} className={`habit-layer ${isActive ? "habit-layer-active" : ""}`} style={{ zIndex: isActive ? 5 : 4 - Math.abs(offset), transform: `translate(${offset * 8}px, ${Math.abs(offset) * 9}px) scale(${isActive ? 1 : 0.97 - Math.abs(offset) * 0.012})`, opacity: 1 }}>
-                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
+                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
                     </div>;
                   })}
                 </div>
@@ -445,10 +454,10 @@ function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemove
   const weekDone = weekDays.filter((day) => formatKey(day) <= todayKey && done.has(formatKey(day))).length;
   const weekPossible = weekDays.filter((day) => formatKey(day) <= todayKey).length;
   function save() { const result = rename(habit.id, name); if (result === "ok") { setEditing(false); setError(null); } else setError(resultMessage(result)); }
-  return <article className="h-full rounded-card bg-surface p-3 shadow-card" style={{ borderTop: habit.color ? `3px solid ${habit.color}` : undefined }}>
+  return <article className="h-full rounded-card bg-surface p-3 shadow-card" style={{ borderTop: isPro && habit.color ? `3px solid ${habit.color}` : undefined }}>\n    {isPro && habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
     {habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
     <div className="flex items-start gap-2">
-      <button type="button" onClick={onSticker} aria-label="Изменить стикер" style={habit.color ? { backgroundColor: habit.color + "22" } : undefined} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-2xl">{habit.iconImage ? <img src={habit.iconImage} alt="" className="size-full object-cover" /> : habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
+      <button type="button" onClick={onSticker} aria-label="Изменить стикер" style={isPro && habit.color ? { backgroundColor: habit.color + "22" } : undefined} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-2xl">{isPro && habit.iconImage ? <img src={habit.iconImage} alt="" className="size-full object-cover" /> : habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
       <div className="min-w-0 flex-1 pt-1">{editing ? <form onSubmit={(e) => { e.preventDefault(); save(); }}><input value={name} autoFocus maxLength={40} onChange={(e) => { setName(e.target.value); setError(null); }} className="h-10 w-full rounded-lg bg-bg px-2 text-base text-ink outline-none" />{error ? <p className="text-xs text-today">{error}</p> : null}</form> : <><h3 className="truncate text-base font-semibold text-ink">{habit.name}</h3><p className="mt-0.5 flex items-center gap-1 text-sm text-stamp">{streak > 0 ? <><Flame className="size-4" />{streak} {daysWord(streak)} подряд</> : "Начните серию сегодня"}</p><p className="text-xs text-muted">{weekDone}/{weekPossible} дней на этой неделе</p><p className="mt-1 text-xs text-muted">Цель: {target} {target === 1 ? "раз" : "раза"} в день</p></>}</div>
       <div className="flex shrink-0">{confirmDelete ? <><button type="button" onClick={() => { const snapshot = remove(habit.id); if (snapshot) onRemoved(snapshot); }} className="h-9 px-2 text-xs font-medium text-today">Удалить</button><button type="button" onClick={() => setConfirmDelete(false)} className="h-9 px-2 text-xs text-ink">Нет</button></> : <><button type="button" aria-label={editing ? "Сохранить" : "Переименовать"} onClick={() => { if (editing) save(); else { setName(habit.name); setEditing(true); } }} className="flex size-9 items-center justify-center rounded-full text-muted">{editing ? <Check className="size-4" /> : <Pencil className="size-4" />}</button><button type="button" aria-label="Удалить привычку" onClick={() => { setConfirmDelete(true); setEditing(false); }} className="flex size-9 items-center justify-center rounded-full text-muted"><Trash2 className="size-4" /></button></>}</div>
     </div>
