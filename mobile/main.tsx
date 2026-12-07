@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { App } from "@capacitor/app";
+import { handleAuthCallbackUrl } from "../src/lib/cloud/supabase";
 import { createRoot } from "react-dom/client";
 import { Tracker } from "../src/components/tracker";
 import "../src/styles.css";
@@ -27,6 +29,28 @@ function IntroSplash({ onFinish }: { onFinish: () => void }) {
 
 function MobileApp() {
   const [showIntro, setShowIntro] = useState(true);
+
+  useEffect(() => {
+    let removeListener: (() => void) | undefined;
+    let active = true;
+    void App.addListener("appUrlOpen", ({ url }) => {
+      void handleAuthCallbackUrl(url).catch((error) => {
+        window.dispatchEvent(new CustomEvent("cherta-auth-callback", {
+          detail: { error: error instanceof Error ? error.message : "Не удалось подтвердить почту." },
+        }));
+      });
+    }).then((listener) => {
+      if (active) removeListener = () => { void listener.remove(); };
+      else void listener.remove();
+    });
+    void App.getLaunchUrl().then((launch) => {
+      if (launch?.url) return handleAuthCallbackUrl(launch.url);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+      removeListener?.();
+    };
+  }, []);
 
   return (
     <div className="min-h-screen w-full" style={{ paddingTop: "env(safe-area-inset-top)" }}>
