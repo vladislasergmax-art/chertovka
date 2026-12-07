@@ -74,7 +74,7 @@ export function Tracker() {
   }, []);
   function handleProChange(active: boolean) {
     setProStatus(active);
-    if (!active) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); }
+    if (!active) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); setCompletionEffect("pulse"); }
   }
   const [tab, setTab] = useState<Tab>("home");
   const navGridRef = useRef<HTMLDivElement | null>(null);
