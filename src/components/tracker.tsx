@@ -196,7 +196,7 @@ export function Tracker() {
     }
   }
 
-  function exportBackup() {
+  async function exportBackup() {
     const state = useHabitStore.getState();
     const appearance: Record<string, string> = {};
     for (const key of ["cherta-theme", "cherta-accent", "cherta-roundness", "cherta-card-style", "cherta-opacity", "cherta-wallpaper", "cherta-live-wallpaper", "cherta-vibration", "cherta-completion-effect"]) {
@@ -204,12 +204,30 @@ export function Tracker() {
       if (value !== null) appearance[key] = value;
     }
     const payload = { app: "cherta", version: 2, exportedAt: new Date().toISOString(), data: { habits: state.habits, goals: state.goals, logs: state.logs, recent: state.recent, history: state.history, journal: state.journal }, appearance };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+    const filename = "cherta-backup-" + formatKey(new Date()) + ".json";
+    const file = new File([JSON.stringify(payload, null, 2)], filename, { type: "application/json" });
+
+    // Android WebView may ignore anchor downloads; use the native share sheet when available.
+    try {
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Резервная копия Черты" });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+
+    // Browser fallback: keep the object URL alive long enough for Android to process it.
+    const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "cherta-backup-" + formatKey(new Date()) + ".json";
+    link.download = filename;
+    link.style.display = "none";
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    window.alert("Если загрузка не началась, открой меню «Поделиться» или сообщи нам — сделаем экспорт через системное хранилище Android.");
   }
 
   function importBackup(file: File) {
