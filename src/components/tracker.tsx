@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight,
@@ -171,6 +171,9 @@ export function Tracker() {
   const deckItems = useMemo(() => [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))], [habits, goals]);
   const safeActiveCard = deckItems.length ? ((activeCard % deckItems.length) + deckItems.length) % deckItems.length : 0;
   const pickerHabit = picker?.kind === "habit" ? habits.find((habit) => habit.id === picker.id) : undefined;
+  const activeEntry = deckItems[safeActiveCard];
+  const activeHabitId = activeEntry?.kind === "habit" ? activeEntry.item.id : null;
+  const openStickerPicker = useCallback(() => { if (activeHabitId) setPicker({ kind: "habit", id: activeHabitId }); }, [activeHabitId]);
 
   function submitHabit(name: string, sticker = draftSticker, dailyTarget = Number(draftDailyTarget)) {
     const result = add(name, sticker, dailyTarget);
@@ -345,7 +348,7 @@ export function Tracker() {
                     const entry = deckItems[index];
                     const isActive = offset === 0;
                     return <div key={`mixed-layer-${offset}`} className={`habit-layer ${isActive ? "habit-layer-active" : ""}`} style={{ zIndex: isActive ? 5 : 4 - Math.abs(offset), transform: `translate(${offset * 8}px, ${Math.abs(offset) * 9}px) scale(${isActive ? 1 : 0.97 - Math.abs(offset) * 0.012})`, opacity: 1 }}>
-                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} completionEffect={completionEffect} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
+                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} completionEffect={completionEffect} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={openStickerPicker} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
                     </div>;
                   })}
                 </div>
@@ -455,7 +458,7 @@ export function Tracker() {
   );
 }
 
-function HabitCard({ habit, isPro, completionEffect, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
+const HabitCard = memo(function HabitCard({ habit, isPro, completionEffect, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
   habit: Habit; isPro: boolean; completionEffect: "pulse" | "glow" | "bounce"; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
   onRemoved: (snapshot: RemovedHabit) => void; onSticker: () => void;
 }) {
@@ -500,9 +503,9 @@ function HabitCard({ habit, isPro, completionEffect, logs, todayKey, weekDays, v
     <div className="mt-3"><p className="mb-2 text-[10px] text-muted">Дни выполнения</p><div className="grid grid-cols-7 gap-1">{dayLabels.map(({day,label}) => <button key={day} type="button" aria-pressed={scheduledDays.includes(day)} onClick={() => setWeekdays(habit.id, scheduledDays.includes(day) ? scheduledDays.filter((item) => item !== day) : [...scheduledDays, day])} className={`h-8 rounded-lg text-[10px] font-medium ${scheduledDays.includes(day) ? "bg-stamp text-on-stamp" : "bg-bg text-muted"}`}>{label}</button>)}</div></div>
     <div className="mt-3 flex items-center gap-2"><button type="button" aria-label="Уменьшить дневную цель" onClick={() => setDailyTarget(habit.id, Math.max(1, target - 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">−</button><div className="min-w-0 flex-1 text-center"><p className="text-sm font-semibold text-ink">{completedToday} / {target}</p><p className="text-[10px] text-muted">выполнений сегодня</p></div><button type="button" aria-label="Увеличить дневную цель" onClick={() => setDailyTarget(habit.id, Math.min(20, target + 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">+</button><button type="button" disabled={completedToday >= target} onClick={() => { setDailyCount(habit.id, todayKey, completedToday + 1); playCompletion(); if (vibrationEnabled) void triggerHaptic(); }} className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-stamp px-2 text-xs font-medium text-on-stamp disabled:opacity-50 ${completionPulse ? (completionEffect === "pulse" ? "completion-pop" : completionEffect === "glow" ? "completion-glow" : "completion-bounce") : ""}`}><Plus className="size-4" />Добавить</button></div><button type="button" onClick={() => setDailyCount(habit.id, todayKey, 0)} disabled={completedToday === 0} className="mt-2 w-full text-center text-xs text-muted disabled:opacity-40">Сбросить отметки за сегодня</button>
   </article>;
-}
+});
 
-function GoalCard({ goal }: { goal: Goal }) {
+const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
   const completeGoalStep = useHabitStore((state) => state.completeGoalStep);
   const removeGoal = useHabitStore((state) => state.removeGoal);
   const percent = Math.round((goal.completedSteps / goal.targetSteps) * 100);
@@ -513,9 +516,9 @@ function GoalCard({ goal }: { goal: Goal }) {
     {goal.deadline ? <><div className="mt-3 flex items-center justify-between text-sm"><span className="text-muted">Выполнение</span><strong className="text-stamp">{percent}%</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp transition-[width]" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-xs text-muted">{goal.completedSteps} из {goal.targetSteps} этапов</p></> : <p className="mt-3 text-sm text-muted">Выполнено этапов: <strong className="text-ink">{goal.completedSteps}</strong> из {goal.targetSteps}</p>}
     <button type="button" disabled={goal.completedSteps >= goal.targetSteps} onClick={() => completeGoalStep(goal.id)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp disabled:bg-bg disabled:text-muted"><Plus className="size-4" />{goal.completedSteps >= goal.targetSteps ? "Цель достигнута" : "Отметить этап"}</button>
   </article>;
-}
+});
 
-function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[]; history: import("@/lib/habits/store").HistoryEntry[] }) {
+const TrackingPanel = memo(function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[]; history: import("@/lib/habits/store").HistoryEntry[] }) {
   const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + dailyCount(logs, habit.id, formatKey(day)), 0), 0);
   const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + (habit.dailyTarget ?? 1), 0), 0);
   const percent = possibleThisWeek ? Math.round((completedThisWeek / possibleThisWeek) * 100) : 0;
@@ -546,4 +549,4 @@ function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: 
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">История изменений</h3><div className="mt-2 space-y-3">{history.slice(0,12).map((entry) => <div key={entry.id} className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0"><div className="min-w-0"><p className="truncate text-sm text-ink">{entry.habitName}</p><p className="text-xs text-muted">{({completed:"Отметка выполнения",uncompleted:"Отмена отметки",created:"Создана привычка",renamed:"Изменено название",removed:"Удалена привычка",schedule:"Изменено расписание",target:"Изменена дневная цель",sticker:"Изменён значок"} as const)[entry.action]}</p></div><span className="shrink-0 text-[10px] text-muted">{new Date(entry.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span></div>)}{history.length === 0 ? <p className="text-sm text-muted">Изменения появятся здесь.</p> : null}</div></div>
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням недели</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp progress-fill" style={{ height: Math.max(ratio * 100, count ? 8 : 0) + "%" }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div>
   </section>;
-}
+});
