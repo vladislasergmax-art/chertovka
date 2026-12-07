@@ -8,6 +8,9 @@ export type Habit = {
   sticker: string;
   dailyTarget?: number;
   weekdays?: number[];
+  color?: string;
+  image?: string;
+  iconImage?: string;
 };
 
 export type Goal = {
@@ -35,6 +38,8 @@ type HabitState = {
   add: (name: string, sticker?: string, dailyTarget?: number) => AddResult;
   rename: (id: string, name: string) => AddResult;
   setSticker: (id: string, sticker: string) => void;
+  setAppearance: (id: string, appearance: { color?: string; image?: string; iconImage?: string }) => void;
+  moveHabit: (id: string, direction: number) => void;
   remove: (id: string) => RemovedHabit | null;
   restore: (snapshot: RemovedHabit) => void;
   toggle: (id: string, date: string) => void;
@@ -91,6 +96,8 @@ export const useHabitStore = create<HabitState>()(
         set((state) => ({ habits: state.habits.map((item) => item.id === id ? updated : item), history: appendHistory(state.history, historyEntry(updated, "renamed")) }));
         return "ok";
       },
+      setAppearance: (id, appearance) => set((state) => ({ habits: state.habits.map((habit) => habit.id === id ? { ...habit, ...appearance } : habit) })),
+      moveHabit: (id, direction) => set((state) => { const index = state.habits.findIndex((habit) => habit.id === id); const target = Math.max(0, Math.min(state.habits.length - 1, index + direction)); if (index < 0 || target === index) return state; const habits = [...state.habits]; const [item] = habits.splice(index, 1); habits.splice(target, 0, item); return { habits }; }),
       setSticker: (id, sticker) => {
         const mark = normalizeSticker(sticker);
         if (!get().habits.some((habit) => habit.id === id)) return;

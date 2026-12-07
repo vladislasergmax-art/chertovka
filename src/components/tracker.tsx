@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight,
-  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Download, Sparkles,
+  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Crown,
 } from "lucide-react";
+import { Haptics } from "@capacitor/haptics";
 import { StickerSheet } from "@/components/sticker-sheet";
+import { AccountPanel } from "@/components/account-panel";
+import { getCurrentUser, hasProAccess } from "@/lib/cloud/supabase";
 import {
   addDays, currentStreak, daysWord, formatKey, formatLong, formatWeekRange,
   startOfWeek, weekdayLabel,
@@ -37,6 +40,22 @@ const SUGGESTIONS = [
   { name: "Растяжка", sticker: "🧘" },
 ];
 
+async function triggerHaptic() {
+  try {
+    await Haptics.vibrate({ duration: 45 });
+    return;
+  } catch {
+    // Browser fallback for environments where the native Capacitor plugin is unavailable.
+  }
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([35, 25, 45]);
+    }
+  } catch {
+    // Haptics can be disabled by the operating system or unsupported by the device.
+  }
+}
+
 function resultMessage(result: AddResult): string | null {
   if (result === "duplicate") return "Такое название уже есть";
   if (result === "full") return "Достигнут лимит в 30 записей";
@@ -56,8 +75,24 @@ export function Tracker() {
   const addGoal = useHabitStore((state) => state.addGoal);
   const restore = useHabitStore((state) => state.restore);
   const setSticker = useHabitStore((state) => state.setSticker);
+  const setAppearance = useHabitStore((state) => state.setAppearance);
+  const moveHabit = useHabitStore((state) => state.moveHabit);
   const recent = useHabitStore((state) => state.recent ?? []);
   const [ready, setReady] = useState(false);
+  const [proStatus, setProStatus] = useState<boolean | null>(null);
+  const isPro = proStatus === true;
+  useEffect(() => {
+    let active = true;
+    void getCurrentUser().then(async (user) => {
+      const entitled = user ? await hasProAccess().catch(() => false) : false;
+      if (active) { setProStatus(entitled); if (!entitled) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); setCompletionEffect("pulse"); } }
+    }).catch(() => { if (active) setProStatus(false); });
+    return () => { active = false; };
+  }, []);
+  function handleProChange(active: boolean) {
+    setProStatus(active);
+    if (!active) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); setCompletionEffect("pulse"); }
+  }
   const [tab, setTab] = useState<Tab>("home");
   const navGridRef = useRef<HTMLDivElement | null>(null);
   const navPointerRef = useRef<{ pointerId: number; startIndex: number; moved: boolean } | null>(null);
@@ -80,10 +115,13 @@ export function Tracker() {
   const [wallpaper, setWallpaper] = useState(() => typeof window !== "undefined" ? window.localStorage.getItem("cherta-wallpaper") ?? "" : "");
   const [liveWallpaper, setLiveWallpaper] = useState(() => typeof window !== "undefined" ? window.localStorage.getItem("cherta-live-wallpaper") ?? "none" : "none");
   const [vibrationEnabled, setVibrationEnabled] = useState(() => typeof window === "undefined" ? true : window.localStorage.getItem("cherta-vibration") !== "false");
+  const [completionEffect, setCompletionEffect] = useState<"pulse" | "glow" | "bounce">(() => { const value = typeof window !== "undefined" ? window.localStorage.getItem("cherta-completion-effect") : null; return value === "glow" || value === "bounce" ? value : "pulse"; });
+  const [completionPreviewKey, setCompletionPreviewKey] = useState(0);
   const [draftDailyTarget, setDraftDailyTarget] = useState("1");
   const themeAnimationKey = useRef(0);
 
   function selectTheme(nextTheme: ThemeChoice) {
+    if ((nextTheme === "amoled" || nextTheme === "purple") && !isPro) { window.alert("Эта тема доступна в Черта PRO."); return; }
     setTheme(nextTheme);
     themeAnimationKey.current += 1;
     setThemeAnimation({ theme: nextTheme, key: themeAnimationKey.current });
@@ -100,6 +138,7 @@ export function Tracker() {
   useEffect(() => { if (wallpaper) document.documentElement.style.setProperty("--app-wallpaper", `url("${wallpaper}")`); else if (liveWallpaper !== "none") document.documentElement.style.removeProperty("--app-wallpaper"); else document.documentElement.style.setProperty("--app-wallpaper", "none"); window.localStorage.setItem("cherta-wallpaper", wallpaper); }, [wallpaper, liveWallpaper]);
   useEffect(() => { document.documentElement.dataset.liveWallpaper = liveWallpaper; window.localStorage.setItem("cherta-live-wallpaper", liveWallpaper); }, [liveWallpaper]);
   useEffect(() => { window.localStorage.setItem("cherta-vibration", String(vibrationEnabled)); }, [vibrationEnabled]);
+  useEffect(() => { window.localStorage.setItem("cherta-completion-effect", completionEffect); }, [completionEffect]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [activeCard, setActiveCard] = useState(0);
   const [habitFormOpen, setHabitFormOpen] = useState(false);
@@ -126,12 +165,15 @@ export function Tracker() {
   const today = useMemo(() => (ready ? new Date() : null), [ready]);
   const todayKey = today ? formatKey(today) : "";
   const weekStart = today ? addDays(startOfWeek(today), weekOffset * 7) : null;
-  const weekDays = weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : [];
+  const weekDays = useMemo(() => weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : [], [weekStart]);
   const todayDone = habits.filter((habit) => dailyCount(logs, habit.id, todayKey) >= (habit.dailyTarget ?? 1)).length;
   const totalDone = Object.keys(logs).length;
-  const deckItems = [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))];
+  const deckItems = useMemo(() => [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))], [habits, goals]);
   const safeActiveCard = deckItems.length ? ((activeCard % deckItems.length) + deckItems.length) % deckItems.length : 0;
   const pickerHabit = picker?.kind === "habit" ? habits.find((habit) => habit.id === picker.id) : undefined;
+  const activeEntry = deckItems[safeActiveCard];
+  const activeHabitId = activeEntry?.kind === "habit" ? activeEntry.item.id : null;
+  const openStickerPicker = useCallback(() => { if (activeHabitId) setPicker({ kind: "habit", id: activeHabitId }); }, [activeHabitId]);
 
   function submitHabit(name: string, sticker = draftSticker, dailyTarget = Number(draftDailyTarget)) {
     const result = add(name, sticker, dailyTarget);
@@ -154,46 +196,6 @@ export function Tracker() {
     }
   }
 
-  function exportBackup() {
-    const state = useHabitStore.getState();
-    const appearance: Record<string, string> = {};
-    for (const key of ["cherta-theme", "cherta-accent", "cherta-roundness", "cherta-card-style", "cherta-opacity", "cherta-wallpaper", "cherta-live-wallpaper", "cherta-vibration"]) {
-      const value = window.localStorage.getItem(key);
-      if (value !== null) appearance[key] = value;
-    }
-    const payload = { app: "cherta", version: 2, exportedAt: new Date().toISOString(), data: { habits: state.habits, goals: state.goals, logs: state.logs, recent: state.recent, history: state.history, journal: state.journal }, appearance };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "cherta-backup-" + formatKey(new Date()) + ".json";
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function importBackup(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const payload = JSON.parse(String(reader.result)) as { app?: string; data?: { habits?: unknown; goals?: unknown; logs?: unknown; recent?: unknown; history?: unknown; journal?: unknown }; appearance?: Record<string, string> };
-        if (payload.app !== "cherta" || !payload.data || !Array.isArray(payload.data.habits) || !Array.isArray(payload.data.goals) || typeof payload.data.logs !== "object" || payload.data.logs === null) throw new Error("invalid");
-        if (!window.confirm("Заменить текущие данные содержимым резервной копии?")) return;
-        useHabitStore.setState({
-          habits: payload.data.habits as Habit[],
-          goals: payload.data.goals as Goal[],
-          logs: payload.data.logs as Record<string, true>,
-          recent: Array.isArray(payload.data.recent) ? payload.data.recent as string[] : [],
-          history: Array.isArray(payload.data.history) ? payload.data.history as import("@/lib/habits/store").HistoryEntry[] : [],
-          journal: payload.data.journal && typeof payload.data.journal === "object" ? payload.data.journal as Record<string, string> : {},
-        });
-        for (const [key, value] of Object.entries(payload.appearance ?? {})) if (key.startsWith("cherta-")) window.localStorage.setItem(key, value);
-        window.alert("Резервная копия восстановлена.");
-        window.location.reload();
-      } catch {
-        window.alert("Не удалось прочитать резервную копию. Выбери JSON-файл Черты.");
-      }
-    };
-    reader.readAsText(file);
-  }
 
   function moveCard(direction: number) {
     if (deckItems.length > 1) setActiveCard((value) => (value + direction + deckItems.length) % deckItems.length);
@@ -300,13 +302,13 @@ export function Tracker() {
                 </div>
               ) : <>
                 <div className="mt-4 flex items-center justify-between px-1"><p className="text-sm text-muted">Карточка {safeActiveCard + 1} из {deckItems.length}</p><span className="text-xs text-muted">Свайп для перелистывания</span></div>
-                <div className="habit-deck relative mt-3 h-[310px]" onTouchStart={(event) => setTouchStart(event.touches[0]?.clientX ?? null)} onTouchEnd={(event) => { if (touchStart !== null) { const delta = event.changedTouches[0]?.clientX - touchStart; if (delta < -45) moveCard(1); else if (delta > 45) moveCard(-1); } setTouchStart(null); }}>
+                <div className="habit-deck relative mt-3 h-[360px]" onTouchStart={(event) => setTouchStart(event.touches[0]?.clientX ?? null)} onTouchEnd={(event) => { if (touchStart !== null) { const delta = event.changedTouches[0]?.clientX - touchStart; if (delta < -45) moveCard(1); else if (delta > 45) moveCard(-1); } setTouchStart(null); }}>
                   {[-2, -1, 0, 1, 2].map((offset) => {
                     const index = (safeActiveCard + offset + deckItems.length) % deckItems.length;
                     const entry = deckItems[index];
                     const isActive = offset === 0;
                     return <div key={`mixed-layer-${offset}`} className={`habit-layer ${isActive ? "habit-layer-active" : ""}`} style={{ zIndex: isActive ? 5 : 4 - Math.abs(offset), transform: `translate(${offset * 8}px, ${Math.abs(offset) * 9}px) scale(${isActive ? 1 : 0.97 - Math.abs(offset) * 0.012})`, opacity: 1 }}>
-                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
+                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} isPro={isPro} completionEffect={completionEffect} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={openStickerPicker} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
                     </div>;
                   })}
                 </div>
@@ -364,23 +366,41 @@ export function Tracker() {
           ) : null}
 
           {tab === "settings" ? <section className="mt-6 page-enter"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
+            <AccountPanel onProChange={handleProChange} />
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
-              <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">Оформление</span></div>
+              <div className="space-y-1">
+                <p className="font-medium leading-6 text-ink">Тема оформления</p>
+                <p className="text-sm leading-5 text-muted">Сейчас выбрана: {THEME_OPTIONS.find((option) => option.id === theme)?.label}</p>
+                <p className="pt-1 text-xs leading-5 text-muted">{isPro ? "Все темы доступны" : "Дополнительные темы доступны в Черта PRO 🔒"}</p>
+              </div>
               <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
                 <span className="theme-switch-thumb" style={{ transform: `translateX(${(themeDragIndex ?? Math.max(0, THEME_OPTIONS.findIndex((option) => option.id === theme))) * 100}%)` }} aria-hidden="true" />
-                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => selectTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><span key={themeAnimation?.theme === id ? themeAnimation.key : "idle"} className={`theme-icon theme-icon-${id} ${themeAnimation?.theme === id ? "is-animating" : ""}`}><Icon className="size-4" /></span><span>{label}</span></button>)}
+                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => selectTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><span key={themeAnimation?.theme === id ? themeAnimation.key : "idle"} className={`theme-icon theme-icon-${id} ${themeAnimation?.theme === id ? "is-animating" : ""}`}><Icon className="size-4" /></span><span>{label}{(id === "amoled" || id === "purple") && !isPro ? " 🔒" : ""}</span></button>)}
               </div>
             </div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Акцентный цвет</p><p className="mt-1 text-sm text-muted">Цвет кнопок и индикаторов</p><div className="mt-3 flex gap-3">{ACCENTS.map((item) => <button key={item.id} type="button" aria-label={item.label} aria-pressed={accent === item.id} onClick={() => setAccent(item.id)} className={`size-9 rounded-full transition-transform active:scale-90 ${accent === item.id ? "ring-2 ring-offset-2 ring-ink" : ""}`} style={{ background: item.color }} />)}</div></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Форма карточек</p><div className="mt-3 grid grid-cols-3 gap-2">{([{id:"soft",label:"Мягкие"},{id:"round",label:"Округлые"},{id:"sharp",label:"Строгие"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={roundness === item.id} onClick={() => setRoundness(item.id)} className={`rounded-xl border px-2 py-3 text-xs ${roundness === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}><span className={`mx-auto mb-2 block h-7 w-10 border-2 border-current ${item.id === "soft" ? "rounded-sm" : item.id === "round" ? "rounded-xl" : "rounded-none"}`} />{item.label}</button>)}</div><p className="mt-4 font-medium text-ink">Стиль карточек</p><div className="mt-2 grid grid-cols-3 gap-2">{([{id:"classic",label:"Классика"},{id:"glass",label:"Стекло"},{id:"outline",label:"Контур"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={cardStyle === item.id} onClick={() => setCardStyle(item.id)} className={`rounded-xl border px-2 py-3 text-xs ${cardStyle === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}>{item.label}</button>)}</div></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Прозрачность элементов</p><p className="mt-1 text-sm text-muted">{Math.round(surfaceOpacity * 100)}%</p><input aria-label="Прозрачность карточек" type="range" min="0.5" max="1" step="0.05" value={surfaceOpacity} onChange={(event) => setSurfaceOpacity(Number(event.target.value))} className="mt-3 w-full accent-stamp" /></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Свой фон</p><p className="mt-1 text-sm text-muted">Выбери изображение из галереи (до 1,5 МБ).</p><input type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1.5 * 1024 * 1024) { window.alert("Файл слишком большой. Выбери изображение до 1,5 МБ."); event.target.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setWallpaper(reader.result); }; reader.readAsDataURL(file); }} className="mt-3 block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-bg file:px-3 file:py-2 file:text-ink" />{wallpaper ? <button type="button" onClick={() => setWallpaper("")} className="mt-3 text-sm font-medium text-today">Убрать фон</button> : null}</div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Живые обои</p><p className="mt-1 text-sm text-muted">Анимированный фон внутри приложения.</p><div className="mt-3 grid grid-cols-2 gap-2">{([{id:"none",label:"Без анимации"},{id:"aurora",label:"Северное сияние"},{id:"waves",label:"Волны"},{id:"stars",label:"Звёзды"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={liveWallpaper === item.id} onClick={() => setLiveWallpaper(item.id)} className={`rounded-xl border px-3 py-3 text-xs ${liveWallpaper === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}>{item.label}</button>)}</div></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Вибрация при выполнении</p><p className="mt-1 text-sm text-muted">Короткий тактильный отклик</p></div><button type="button" role="switch" aria-checked={vibrationEnabled} onClick={() => setVibrationEnabled((value) => !value)} className={`h-8 w-14 rounded-full p-1 transition-colors ${vibrationEnabled ? "bg-stamp" : "bg-line"}`}><span className={`block size-6 rounded-full bg-white transition-transform ${vibrationEnabled ? "translate-x-6" : ""}`} /></button></div></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Резервная копия</p><p className="mt-1 text-sm text-muted">Сохрани привычки, отметки, историю, дневник и оформление в JSON-файл.</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={exportBackup} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp"><Download className="size-4" />Экспорт</button><label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium text-ink"><Sparkles className="size-4" />Восстановить<input type="file" accept="application/json,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importBackup(file); event.currentTarget.value = ""; }} /></label></div></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Иконки привычек</p><p className="mt-1 text-sm text-muted">Нажми на эмодзи в карточке привычки, чтобы выбрать другой значок из набора стикеров.</p></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Привычки, отметки и цели сохраняются локально на этом устройстве. Регистрация и облачная синхронизация не требуются.</p></div>
-            <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Акцентный цвет</p><p className="mt-2 text-sm leading-5 text-muted">Цвет кнопок и индикаторов</p><div className="mt-4 flex gap-3">{ACCENTS.map((item) => <button key={item.id} type="button" aria-label={`${item.label}${item.id !== "green" && !isPro ? " — PRO" : ""}`} title={item.id !== "green" && !isPro ? "Черта PRO" : item.label} aria-pressed={accent === item.id} onClick={() => { if (item.id !== "green" && !isPro) { window.alert("Дополнительные цвета доступны в Черта PRO."); return; } setAccent(item.id); }} className={`size-9 rounded-full transition-transform active:scale-90 ${accent === item.id ? "ring-2 ring-offset-2 ring-ink" : ""}`} style={{ background: item.color }} />)}</div></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Форма карточек</p><div className="mt-4 grid grid-cols-3 gap-2">{([{id:"soft",label:"Мягкие"},{id:"round",label:"Округлые"},{id:"sharp",label:"Строгие"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={roundness === item.id} onClick={() => { if (item.id !== "round" && !isPro) { window.alert("Дополнительные формы доступны в Черта PRO."); return; } setRoundness(item.id); }} className={`rounded-xl border px-2 py-3 text-xs ${roundness === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}><span className={`mx-auto mb-2 block h-7 w-10 border-2 border-current ${item.id === "soft" ? "rounded-sm" : item.id === "round" ? "rounded-xl" : "rounded-none"}`} />{item.label}{item.id !== "round" && !isPro ? " 🔒" : ""}</button>)}</div><p className="mt-4 font-medium text-ink">Стиль карточек</p><div className="mt-2 grid grid-cols-3 gap-2">{([{id:"classic",label:"Классика"},{id:"glass",label:"Стекло"},{id:"outline",label:"Контур"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={cardStyle === item.id} onClick={() => { if (item.id !== "classic" && !isPro) { window.alert("Дополнительные стили карточек доступны в Черта PRO."); return; } setCardStyle(item.id); }} className={`rounded-xl border px-2 py-3 text-xs ${cardStyle === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"}`}>{item.label}{item.id !== "classic" && !isPro ? " 🔒" : ""}</button>)}</div></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Прозрачность элементов</p><p className="mt-2 text-sm leading-5 text-muted">{Math.round(surfaceOpacity * 100)}% {!isPro ? "· PRO" : ""}</p><input aria-label="Прозрачность карточек" type="range" min="0.5" max="1" step="0.05" value={surfaceOpacity} disabled={!isPro} onChange={(event) => setSurfaceOpacity(Number(event.target.value))} className="mt-4 w-full accent-stamp" /></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Свой фон</p><p className="mt-2 text-sm leading-5 text-muted">Собственный фон из галереи · до 1,5 МБ {!isPro ? "· Черта PRO" : ""}.</p><input type="file" accept="image/*" disabled={!isPro} onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 1.5 * 1024 * 1024) { window.alert("Файл слишком большой. Выбери изображение до 1,5 МБ."); event.target.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setWallpaper(reader.result); }; reader.readAsDataURL(file); }} className="mt-4 block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-bg file:px-3 file:py-2 file:text-ink" />{wallpaper ? <button type="button" onClick={() => setWallpaper("")} className="mt-3 text-sm font-medium text-today">Убрать фон</button> : null}</div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Живые обои</p><p className="mt-2 text-sm leading-5 text-muted">Анимированный фон внутри приложения.</p><div className="mt-4 grid grid-cols-2 gap-2">{([{id:"none",label:"Без анимации"},{id:"aurora",label:"Северное сияние"},{id:"waves",label:"Волны"},{id:"stars",label:"Звёзды"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={liveWallpaper === item.id} disabled={item.id !== "none" && !isPro} onClick={() => setLiveWallpaper(item.id)} className={`rounded-xl border px-3 py-3 text-xs ${liveWallpaper === item.id ? "border-stamp bg-bg text-stamp" : "border-line text-muted"} ${item.id !== "none" && !isPro ? "opacity-50" : ""}`}>{item.label}{item.id !== "none" && !isPro ? " 🔒" : ""}</button>)}</div></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-2"><p className="font-medium text-ink">Эффект выполнения</p><span className="text-xs text-stamp">PRO</span></div><p className="mt-2 text-sm leading-5 text-muted">Анимация при отметке привычки.</p><div className="mt-4 grid grid-cols-3 gap-2">{([{id:"pulse",label:"Пульс"},{id:"glow",label:"Свечение"},{id:"bounce",label:"Пружина"}] as const).map((item) => <button key={item.id} type="button" aria-pressed={completionEffect === item.id} onClick={() => { if (item.id !== "pulse" && !isPro) { window.alert("Дополнительные эффекты доступны в Черта PRO."); return; } setCompletionEffect(item.id); setCompletionPreviewKey((key) => key + 1); }} className={`rounded-xl border px-2 py-3 text-xs transition-all duration-200 ${completionEffect === item.id ? "border-stamp bg-bg text-stamp shadow-[0_0_0_2px_var(--color-stamp)]" : "border-line text-muted"}`}>{item.label}{item.id !== "pulse" && !isPro ? " 🔒" : ""}</button>)}</div><div className="mt-3 rounded-xl bg-bg p-3"><p className="mb-2 text-[11px] text-muted">Предпросмотр выбранного эффекта</p><button key={completionPreviewKey} type="button" className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp px-3 text-xs font-semibold text-on-stamp ${completionPreviewKey > 0 ? (completionEffect === "pulse" ? "completion-pop" : completionEffect === "glow" ? "completion-glow" : "completion-bounce") : ""}`}><Check className="size-4" />Пример выполнения</button></div></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
+              <div className="flex items-center justify-between gap-2"><p className="font-medium text-ink">Персонализация привычек</p><span className="flex items-center gap-1 text-xs text-stamp"><Crown className="size-3.5"/>PRO</span></div>
+              <p className="mt-2 text-sm leading-5 text-muted">Свои цвета, изображения на карточках и порядок привычек.</p>
+              {!isPro ? <p className="mt-3 rounded-xl bg-bg p-3 text-xs text-muted">Разблокируй Черта PRO, чтобы настраивать каждую карточку отдельно.</p> : habits.length === 0 ? <p className="mt-3 text-sm text-muted">Сначала создай привычку.</p> : habits.map((habit, index) => <div key={habit.id} className="mt-3 rounded-xl border border-line p-3">
+                <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-medium text-ink">{habit.sticker || "✦"} {habit.name}</p><div className="flex shrink-0 gap-1"><button type="button" aria-label="Переместить выше" disabled={index === 0} onClick={() => moveHabit(habit.id, -1)} className="size-8 rounded-lg bg-bg text-ink disabled:opacity-30">↑</button><button type="button" aria-label="Переместить ниже" disabled={index === habits.length - 1} onClick={() => moveHabit(habit.id, 1)} className="size-8 rounded-lg bg-bg text-ink disabled:opacity-30">↓</button></div></div>
+                <div className="mt-4 flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs text-muted">Цвет <input type="color" value={habit.color ?? "#2f8a5b"} onChange={(event) => setAppearance(habit.id, { color: event.target.value })} className="size-8 cursor-pointer rounded-lg border-0 bg-transparent" /></label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-bg px-3 py-2 text-xs text-ink">Фон карточки<input type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 512 * 1024) { window.alert("Изображение должно быть не больше 512 КБ."); event.currentTarget.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setAppearance(habit.id, { image: reader.result }); }; reader.readAsDataURL(file); event.currentTarget.value = ""; }} /></label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-bg px-3 py-2 text-xs text-ink">Своя иконка<input type="file" accept="image/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 128 * 1024) { window.alert("Иконка должна быть не больше 128 КБ."); event.currentTarget.value = ""; return; } const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") setAppearance(habit.id, { iconImage: reader.result }); }; reader.readAsDataURL(file); event.currentTarget.value = ""; }} /></label>
+                  <button type="button" onClick={() => setAppearance(habit.id, { color: undefined, image: undefined, iconImage: undefined })} className="text-xs text-today">Сбросить</button>
+                </div>
+                {habit.image ? <div className="mt-2 h-12 rounded-lg bg-cover bg-center" style={{ backgroundImage: `url("${habit.image}")` }} /> : null}
+              </div>)}
+            </div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-medium text-ink">Вибрация при выполнении</p><p className="mt-2 text-sm leading-5 text-muted">Тактильный отклик через системный модуль вибрации.</p></div><button type="button" role="switch" aria-checked={vibrationEnabled} onClick={() => setVibrationEnabled((value) => !value)} className={`h-8 w-14 shrink-0 rounded-full p-1 transition-colors ${vibrationEnabled ? "bg-stamp" : "bg-line"}`}><span className={`block size-6 rounded-full bg-white transition-transform ${vibrationEnabled ? "translate-x-6" : ""}`} /></button></div><button type="button" onClick={() => void triggerHaptic()} className="mt-3 flex h-10 w-full items-center justify-center rounded-xl border border-line text-sm font-medium text-ink active:scale-[.99]">Проверить вибрацию</button><p className="mt-2 text-[11px] leading-4 text-muted">Кнопка проверки работает независимо от переключателя. Если отклика нет, проверь системную вибрацию в настройках Android.</p></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Иконки привычек</p><p className="mt-2 text-sm leading-5 text-muted">Нажми на эмодзи в карточке привычки, чтобы выбрать другой значок из набора стикеров.</p></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Данные приложения сохраняются на устройстве. Для работы с аккаунтом войди в свой профиль.</p></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
           </section> : null}
         </>
       )}
@@ -397,8 +417,8 @@ export function Tracker() {
   );
 }
 
-function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
-  habit: Habit; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
+const HabitCard = memo(function HabitCard({ habit, isPro, completionEffect, logs, todayKey, weekDays, vibrationEnabled, onRemoved, onSticker }: {
+  habit: Habit; isPro: boolean; completionEffect: "pulse" | "glow" | "bounce"; logs: Record<string, true>; todayKey: string; weekDays: Date[]; vibrationEnabled: boolean;
   onRemoved: (snapshot: RemovedHabit) => void; onSticker: () => void;
 }) {
   const rename = useHabitStore((state) => state.rename);
@@ -408,6 +428,16 @@ function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemove
   const setDailyTarget = useHabitStore((state) => state.setDailyTarget);
   const setWeekdays = useHabitStore((state) => state.setWeekdays);
   const [completionPulse, setCompletionPulse] = useState(false);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function playCompletion() {
+    setCompletionPulse(false);
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => {
+      setCompletionPulse(true);
+      previewTimer.current = setTimeout(() => setCompletionPulse(false), completionEffect === "glow" ? 880 : 740);
+    }, 20);
+  }
+  useEffect(() => () => { if (previewTimer.current) clearTimeout(previewTimer.current); }, []);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(habit.name);
   const [error, setError] = useState<string | null>(null);
@@ -421,19 +451,20 @@ function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemove
   const weekDone = weekDays.filter((day) => formatKey(day) <= todayKey && done.has(formatKey(day))).length;
   const weekPossible = weekDays.filter((day) => formatKey(day) <= todayKey).length;
   function save() { const result = rename(habit.id, name); if (result === "ok") { setEditing(false); setError(null); } else setError(resultMessage(result)); }
-  return <article className="h-full rounded-card bg-surface p-3 shadow-card">
+  return <article className="h-full rounded-card bg-surface p-3 shadow-card" style={{ borderTop: isPro && habit.color ? `3px solid ${habit.color}` : undefined }}>
+    {isPro && habit.image ? <div className="mb-3 h-12 rounded-xl bg-cover bg-center" style={{ backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.12), rgba(0,0,0,.12)), url("${habit.image}")` }} /> : null}
     <div className="flex items-start gap-2">
-      <button type="button" onClick={onSticker} aria-label="Изменить стикер" className="flex size-11 shrink-0 items-center justify-center rounded-xl text-2xl">{habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
+      <button type="button" onClick={onSticker} aria-label="Изменить стикер" style={isPro && habit.color ? { backgroundColor: habit.color + "22" } : undefined} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-2xl">{isPro && habit.iconImage ? <img src={habit.iconImage} alt="" className="size-full object-cover" /> : habit.sticker || <span className="text-sm font-medium text-muted">{habit.name.slice(0, 1)}</span>}</button>
       <div className="min-w-0 flex-1 pt-1">{editing ? <form onSubmit={(e) => { e.preventDefault(); save(); }}><input value={name} autoFocus maxLength={40} onChange={(e) => { setName(e.target.value); setError(null); }} className="h-10 w-full rounded-lg bg-bg px-2 text-base text-ink outline-none" />{error ? <p className="text-xs text-today">{error}</p> : null}</form> : <><h3 className="truncate text-base font-semibold text-ink">{habit.name}</h3><p className="mt-0.5 flex items-center gap-1 text-sm text-stamp">{streak > 0 ? <><Flame className="size-4" />{streak} {daysWord(streak)} подряд</> : "Начните серию сегодня"}</p><p className="text-xs text-muted">{weekDone}/{weekPossible} дней на этой неделе</p><p className="mt-1 text-xs text-muted">Цель: {target} {target === 1 ? "раз" : "раза"} в день</p></>}</div>
       <div className="flex shrink-0">{confirmDelete ? <><button type="button" onClick={() => { const snapshot = remove(habit.id); if (snapshot) onRemoved(snapshot); }} className="h-9 px-2 text-xs font-medium text-today">Удалить</button><button type="button" onClick={() => setConfirmDelete(false)} className="h-9 px-2 text-xs text-ink">Нет</button></> : <><button type="button" aria-label={editing ? "Сохранить" : "Переименовать"} onClick={() => { if (editing) save(); else { setName(habit.name); setEditing(true); } }} className="flex size-9 items-center justify-center rounded-full text-muted">{editing ? <Check className="size-4" /> : <Pencil className="size-4" />}</button><button type="button" aria-label="Удалить привычку" onClick={() => { setConfirmDelete(true); setEditing(false); }} className="flex size-9 items-center justify-center rounded-full text-muted"><Trash2 className="size-4" /></button></>}</div>
     </div>
-    <div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const key = formatKey(day); const future = key > todayKey; const marked = done.has(key); const isToday = key === todayKey; return <div key={key} className="flex flex-col items-center gap-1"><span className={`text-[10px] ${isToday ? "font-semibold text-today" : "text-muted"}`}>{weekdayLabel(day)}</span><button type="button" disabled={future} aria-pressed={marked} aria-label={`${habit.name}, ${formatLong(day)}: ${marked ? "выполнена" : "не выполнена"}`} onClick={() => { toggle(habit.id, key); if (!marked && vibrationEnabled && typeof navigator !== "undefined") navigator.vibrate?.(35); }} className={`flex size-9 items-center justify-center rounded-full text-lg transition-transform active:scale-90 disabled:opacity-30 ${isToday ? "ring-2 ring-today" : ""}`}>{future ? <span className="size-1.5 rounded-full bg-line" /> : marked ? <span className="font-semibold text-done">✓</span> : <span className="text-muted">×</span>}</button></div>; })}</div>
+    <div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const key = formatKey(day); const future = key > todayKey; const marked = done.has(key); const isToday = key === todayKey; return <div key={key} className="flex flex-col items-center gap-1"><span className={`text-[10px] ${isToday ? "font-semibold text-today" : "text-muted"}`}>{weekdayLabel(day)}</span><button type="button" disabled={future} aria-pressed={marked} aria-label={`${habit.name}, ${formatLong(day)}: ${marked ? "выполнена" : "не выполнена"}`} onClick={() => { toggle(habit.id, key); if (!marked && vibrationEnabled) void triggerHaptic(); }} className={`flex size-9 items-center justify-center rounded-full text-lg transition-transform active:scale-90 disabled:opacity-30 ${isToday ? "ring-2 ring-today" : ""}`}>{future ? <span className="size-1.5 rounded-full bg-line" /> : marked ? <span className="font-semibold text-done">✓</span> : <span className="text-muted">×</span>}</button></div>; })}</div>
     <div className="mt-3"><p className="mb-2 text-[10px] text-muted">Дни выполнения</p><div className="grid grid-cols-7 gap-1">{dayLabels.map(({day,label}) => <button key={day} type="button" aria-pressed={scheduledDays.includes(day)} onClick={() => setWeekdays(habit.id, scheduledDays.includes(day) ? scheduledDays.filter((item) => item !== day) : [...scheduledDays, day])} className={`h-8 rounded-lg text-[10px] font-medium ${scheduledDays.includes(day) ? "bg-stamp text-on-stamp" : "bg-bg text-muted"}`}>{label}</button>)}</div></div>
-    <div className="mt-3 flex items-center gap-2"><button type="button" aria-label="Уменьшить дневную цель" onClick={() => setDailyTarget(habit.id, Math.max(1, target - 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">−</button><div className="min-w-0 flex-1 text-center"><p className="text-sm font-semibold text-ink">{completedToday} / {target}</p><p className="text-[10px] text-muted">выполнений сегодня</p></div><button type="button" aria-label="Увеличить дневную цель" onClick={() => setDailyTarget(habit.id, Math.min(20, target + 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">+</button><button type="button" disabled={completedToday >= target} onClick={() => { setDailyCount(habit.id, todayKey, completedToday + 1); setCompletionPulse(true); window.setTimeout(() => setCompletionPulse(false), 520); if (vibrationEnabled && typeof navigator !== "undefined") navigator.vibrate?.(35); }} className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-stamp px-2 text-xs font-medium text-on-stamp disabled:opacity-50 ${completionPulse ? "completion-pop" : ""}`}><Plus className="size-4" />Добавить</button></div><button type="button" onClick={() => setDailyCount(habit.id, todayKey, 0)} disabled={completedToday === 0} className="mt-2 w-full text-center text-xs text-muted disabled:opacity-40">Сбросить отметки за сегодня</button>
+    <div className="mt-3 flex items-center gap-2"><button type="button" aria-label="Уменьшить дневную цель" onClick={() => setDailyTarget(habit.id, Math.max(1, target - 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">−</button><div className="min-w-0 flex-1 text-center"><p className="text-sm font-semibold text-ink">{completedToday} / {target}</p><p className="text-[10px] text-muted">выполнений сегодня</p></div><button type="button" aria-label="Увеличить дневную цель" onClick={() => setDailyTarget(habit.id, Math.min(20, target + 1))} className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bg text-ink">+</button><button type="button" disabled={completedToday >= target} onClick={() => { setDailyCount(habit.id, todayKey, completedToday + 1); playCompletion(); if (vibrationEnabled) void triggerHaptic(); }} className={`flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-stamp px-2 text-xs font-medium text-on-stamp disabled:opacity-50 ${completionPulse ? (completionEffect === "pulse" ? "completion-pop" : completionEffect === "glow" ? "completion-glow" : "completion-bounce") : ""}`}><Plus className="size-4" />Добавить</button></div><button type="button" onClick={() => setDailyCount(habit.id, todayKey, 0)} disabled={completedToday === 0} className="mt-2 w-full text-center text-xs text-muted disabled:opacity-40">Сбросить отметки за сегодня</button>
   </article>;
-}
+});
 
-function GoalCard({ goal }: { goal: Goal }) {
+const GoalCard = memo(function GoalCard({ goal }: { goal: Goal }) {
   const completeGoalStep = useHabitStore((state) => state.completeGoalStep);
   const removeGoal = useHabitStore((state) => state.removeGoal);
   const percent = Math.round((goal.completedSteps / goal.targetSteps) * 100);
@@ -444,9 +475,9 @@ function GoalCard({ goal }: { goal: Goal }) {
     {goal.deadline ? <><div className="mt-3 flex items-center justify-between text-sm"><span className="text-muted">Выполнение</span><strong className="text-stamp">{percent}%</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp transition-[width]" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-xs text-muted">{goal.completedSteps} из {goal.targetSteps} этапов</p></> : <p className="mt-3 text-sm text-muted">Выполнено этапов: <strong className="text-ink">{goal.completedSteps}</strong> из {goal.targetSteps}</p>}
     <button type="button" disabled={goal.completedSteps >= goal.targetSteps} onClick={() => completeGoalStep(goal.id)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp disabled:bg-bg disabled:text-muted"><Plus className="size-4" />{goal.completedSteps >= goal.targetSteps ? "Цель достигнута" : "Отметить этап"}</button>
   </article>;
-}
+});
 
-function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[]; history: import("@/lib/habits/store").HistoryEntry[] }) {
+const TrackingPanel = memo(function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: Habit[]; logs: Record<string, true>; todayKey: string; weekDays: Date[]; history: import("@/lib/habits/store").HistoryEntry[] }) {
   const completedThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + dailyCount(logs, habit.id, formatKey(day)), 0), 0);
   const possibleThisWeek = weekDays.filter((day) => formatKey(day) <= todayKey).reduce((sum, day) => sum + habits.reduce((count, habit) => count + (habit.dailyTarget ?? 1), 0), 0);
   const percent = possibleThisWeek ? Math.round((completedThisWeek / possibleThisWeek) * 100) : 0;
@@ -477,4 +508,4 @@ function TrackingPanel({ habits, logs, todayKey, weekDays, history }: { habits: 
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">История изменений</h3><div className="mt-2 space-y-3">{history.slice(0,12).map((entry) => <div key={entry.id} className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0"><div className="min-w-0"><p className="truncate text-sm text-ink">{entry.habitName}</p><p className="text-xs text-muted">{({completed:"Отметка выполнения",uncompleted:"Отмена отметки",created:"Создана привычка",renamed:"Изменено название",removed:"Удалена привычка",schedule:"Изменено расписание",target:"Изменена дневная цель",sticker:"Изменён значок"} as const)[entry.action]}</p></div><span className="shrink-0 text-[10px] text-muted">{new Date(entry.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span></div>)}{history.length === 0 ? <p className="text-sm text-muted">Изменения появятся здесь.</p> : null}</div></div>
     <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><h3 className="font-medium text-ink">По дням недели</h3><div className="mt-4 grid grid-cols-7 gap-1">{weekDays.map((day) => { const count = habits.reduce((sum, habit) => sum + dailyCount(logs, habit.id, formatKey(day)), 0); const possible = habits.reduce((sum, habit) => sum + (habit.dailyTarget ?? 1), 0); const ratio = possible ? count / possible : 0; return <div key={formatKey(day)} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-lg bg-bg p-1"><div className="w-full rounded-md bg-stamp progress-fill" style={{ height: Math.max(ratio * 100, count ? 8 : 0) + "%" }} /></div><span className="text-[10px] text-muted">{weekdayLabel(day)}</span></div>; })}</div></div>
   </section>;
-}
+});
