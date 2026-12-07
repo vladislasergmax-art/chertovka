@@ -68,7 +68,7 @@ export function Tracker() {
     let active = true;
     void getCurrentUser().then(async (user) => {
       const entitled = user ? await hasProAccess().catch(() => false) : false;
-      if (active) setProStatus(entitled);
+      if (active) { setProStatus(entitled); if (!entitled) { setTheme("system"); setAccent("green"); setRoundness("round"); setCardStyle("classic"); setSurfaceOpacity(0.94); setWallpaper(""); setLiveWallpaper("none"); } }
     }).catch(() => { if (active) setProStatus(false); });
     return () => { active = false; };
   }, []);
