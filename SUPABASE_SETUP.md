@@ -30,12 +30,20 @@
 
 Android APK регистрирует собственную ссылку через deep link. Старые письма, созданные до настройки redirect URL, могут вести на старый адрес и не подходят для проверки.
 
-## 5. Создавать бессрочные коды
-Для каждого покупателя придумай новый случайный код, например CHERTA-ABCD-EFGH. В SQL Editor выполни запрос, подставив свой код:
+## 5. Создавать PRO-коды
 
-    insert into public.pro_codes(code_hash)
-    values (encode(extensions.digest('CHERTA-ABCD-EFGH', 'sha256'), 'hex'));
+Выполни SQL в Supabase SQL Editor. Для бессрочного кода оставь `duration_days` равным `NULL`:
 
-Отправь покупателю исходный код. В базе хранится только его SHA-256-хеш. Код можно активировать один раз; после активации PRO навсегда привязан к аккаунту.
+    insert into public.pro_codes(code_hash, duration_days)
+    values (encode(extensions.digest(upper(trim('CHERTA-ABCD-EFGH')), 'sha256'), 'hex'), null);
+
+Для временного кода укажи срок в днях, например 30:
+
+    insert into public.pro_codes(code_hash, duration_days)
+    values (encode(extensions.digest(upper(trim('CHERTA-ABCD-EFGH')), 'sha256'), 'hex'), 30);
+
+Код активируется один раз. Срок начинает отсчитываться при активации. В базе хранится только SHA-256-хеш. Просроченный PRO автоматически перестаёт считаться активным; повторно активировать использованный код нельзя. Старые записи с `expires_at = NULL` остаются бессрочными.
+
+Перед использованием временных лицензий выполни также миграцию `supabase/migrations/202612070002_temporary_pro_licenses.sql`.
 
 Важно: не публикуй SQL с реальными кодами, не добавляй коды в APK или GitHub и не передавай service_role key. Настройки подтверждения почты и SMTP можно менять в Supabase → Authentication → URL Configuration / Providers.
