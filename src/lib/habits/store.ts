@@ -10,6 +10,7 @@ export type Habit = {
   weekdays?: number[];
   color?: string;
   image?: string;
+  iconImage?: string;
 };
 
 export type Goal = {
@@ -37,7 +38,7 @@ type HabitState = {
   add: (name: string, sticker?: string, dailyTarget?: number) => AddResult;
   rename: (id: string, name: string) => AddResult;
   setSticker: (id: string, sticker: string) => void;
-  setAppearance: (id: string, appearance: { color?: string; image?: string }) => void;
+  setAppearance: (id: string, appearance: { color?: string; image?: string; iconImage?: string }) => void;
   moveHabit: (id: string, direction: number) => void;
   remove: (id: string) => RemovedHabit | null;
   restore: (snapshot: RemovedHabit) => void;
