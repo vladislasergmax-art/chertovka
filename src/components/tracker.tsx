@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight,
-  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Download, Sparkles, Crown,
+  Flame, Goal as GoalIcon, Home, Pencil, Plus, Settings, Smile, Trash2, X, Moon, Sun, Monitor, BookOpen, Crown,
 } from "lucide-react";
 import { Haptics } from "@capacitor/haptics";
 import { StickerSheet } from "@/components/sticker-sheet";
@@ -196,64 +196,6 @@ export function Tracker() {
     }
   }
 
-  async function exportBackup() {
-    const state = useHabitStore.getState();
-    const appearance: Record<string, string> = {};
-    for (const key of ["cherta-theme", "cherta-accent", "cherta-roundness", "cherta-card-style", "cherta-opacity", "cherta-wallpaper", "cherta-live-wallpaper", "cherta-vibration", "cherta-completion-effect"]) {
-      const value = window.localStorage.getItem(key);
-      if (value !== null) appearance[key] = value;
-    }
-    const payload = { app: "cherta", version: 2, exportedAt: new Date().toISOString(), data: { habits: state.habits, goals: state.goals, logs: state.logs, recent: state.recent, history: state.history, journal: state.journal }, appearance };
-    const filename = "cherta-backup-" + formatKey(new Date()) + ".json";
-    const file = new File([JSON.stringify(payload, null, 2)], filename, { type: "application/json" });
-
-    // Android WebView may ignore anchor downloads; use the native share sheet when available.
-    try {
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: "Резервная копия Черты" });
-        return;
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-
-    // Browser fallback: keep the object URL alive long enough for Android to process it.
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    window.alert("Если загрузка не началась, открой меню «Поделиться» или сообщи нам — сделаем экспорт через системное хранилище Android.");
-  }
-
-  function importBackup(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const payload = JSON.parse(String(reader.result)) as { app?: string; data?: { habits?: unknown; goals?: unknown; logs?: unknown; recent?: unknown; history?: unknown; journal?: unknown }; appearance?: Record<string, string> };
-        if (payload.app !== "cherta" || !payload.data || !Array.isArray(payload.data.habits) || !Array.isArray(payload.data.goals) || typeof payload.data.logs !== "object" || payload.data.logs === null) throw new Error("invalid");
-        if (!window.confirm("Заменить текущие данные содержимым резервной копии?")) return;
-        useHabitStore.setState({
-          habits: payload.data.habits as Habit[],
-          goals: payload.data.goals as Goal[],
-          logs: payload.data.logs as Record<string, true>,
-          recent: Array.isArray(payload.data.recent) ? payload.data.recent as string[] : [],
-          history: Array.isArray(payload.data.history) ? payload.data.history as import("@/lib/habits/store").HistoryEntry[] : [],
-          journal: payload.data.journal && typeof payload.data.journal === "object" ? payload.data.journal as Record<string, string> : {},
-        });
-        for (const [key, value] of Object.entries(payload.appearance ?? {})) if (key.startsWith("cherta-")) window.localStorage.setItem(key, value);
-        window.alert("Резервная копия восстановлена.");
-        window.location.reload();
-      } catch {
-        window.alert("Не удалось прочитать резервную копию. Выбери JSON-файл Черты.");
-      }
-    };
-    reader.readAsText(file);
-  }
 
   function moveCard(direction: number) {
     if (deckItems.length > 1) setActiveCard((value) => (value + direction + deckItems.length) % deckItems.length);
@@ -456,9 +398,8 @@ export function Tracker() {
               </div>)}
             </div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-medium text-ink">Вибрация при выполнении</p><p className="mt-2 text-sm leading-5 text-muted">Тактильный отклик через системный модуль вибрации.</p></div><button type="button" role="switch" aria-checked={vibrationEnabled} onClick={() => setVibrationEnabled((value) => !value)} className={`h-8 w-14 shrink-0 rounded-full p-1 transition-colors ${vibrationEnabled ? "bg-stamp" : "bg-line"}`}><span className={`block size-6 rounded-full bg-white transition-transform ${vibrationEnabled ? "translate-x-6" : ""}`} /></button></div><button type="button" onClick={() => void triggerHaptic()} className="mt-3 flex h-10 w-full items-center justify-center rounded-xl border border-line text-sm font-medium text-ink active:scale-[.99]">Проверить вибрацию</button><p className="mt-2 text-[11px] leading-4 text-muted">Кнопка проверки работает независимо от переключателя. Если отклика нет, проверь системную вибрацию в настройках Android.</p></div>
-            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Резервная копия</p><p className="mt-2 text-sm leading-5 text-muted">Сохрани привычки, отметки, историю, дневник и оформление в JSON-файл.</p><div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={exportBackup} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp"><Download className="size-4" />Экспорт</button><label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line text-sm font-medium text-ink"><Sparkles className="size-4" />Восстановить<input type="file" accept="application/json,.json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) importBackup(file); event.currentTarget.value = ""; }} /></label></div></div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Иконки привычек</p><p className="mt-2 text-sm leading-5 text-muted">Нажми на эмодзи в карточке привычки, чтобы выбрать другой значок из набора стикеров.</p></div>
-            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Без аккаунта данные хранятся на устройстве. После входа можно сохранить резервную копию в облако и восстановить её на другом телефоне.</p></div>
+            <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Хранение данных</p><p className="mt-1 text-sm leading-relaxed text-muted">Данные приложения сохраняются на устройстве. Для работы с аккаунтом войди в свой профиль.</p></div>
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">О приложении</p><p className="mt-1 text-xs text-muted">Черта · Версия 1.0.0</p></div>
           </section> : null}
         </>
