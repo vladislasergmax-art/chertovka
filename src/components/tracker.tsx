@@ -165,10 +165,10 @@ export function Tracker() {
   const today = useMemo(() => (ready ? new Date() : null), [ready]);
   const todayKey = today ? formatKey(today) : "";
   const weekStart = today ? addDays(startOfWeek(today), weekOffset * 7) : null;
-  const weekDays = weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : [];
+  const weekDays = useMemo(() => weekStart ? Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)) : [], [weekStart]);
   const todayDone = habits.filter((habit) => dailyCount(logs, habit.id, todayKey) >= (habit.dailyTarget ?? 1)).length;
   const totalDone = Object.keys(logs).length;
-  const deckItems = [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))];
+  const deckItems = useMemo(() => [...habits.map((habit) => ({ kind: "habit" as const, item: habit })), ...goals.map((goal) => ({ kind: "goal" as const, item: goal }))], [habits, goals]);
   const safeActiveCard = deckItems.length ? ((activeCard % deckItems.length) + deckItems.length) % deckItems.length : 0;
   const pickerHabit = picker?.kind === "habit" ? habits.find((habit) => habit.id === picker.id) : undefined;
 
