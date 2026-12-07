@@ -2,26 +2,28 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Cloud, Crown, LogIn, LogOut, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import { useHabitStore, type Habit, type Goal, type HistoryEntry } from "@/lib/habits/store";
-import { activateProCode, cloudConfigured, downloadBackup, getCurrentUser, hasProAccess, requestPasswordReset, signIn, signOut, signUp, uploadBackup, type CloudUser, type HabitBackup } from "@/lib/cloud/supabase";
+import { activateProCode, cloudConfigured, downloadBackup, getCurrentUser, hasProAccess, requestPasswordReset, resendSignupConfirmation, signIn, signOut, signUp, uploadBackup, type CloudUser, type HabitBackup } from "@/lib/cloud/supabase";
 type Mode = "signin" | "signup";
 export function AccountPanel() {
  const [user,setUser]=useState<CloudUser|null>(null), [pro,setPro]=useState(false), [mode,setMode]=useState<Mode>("signin");
  const [email,setEmail]=useState(""), [password,setPassword]=useState(""), [code,setCode]=useState("");
  const [busy,setBusy]=useState(false), [message,setMessage]=useState(""), [error,setError]=useState(""), [syncDate,setSyncDate]=useState("");
+ const [pendingConfirmation,setPendingConfirmation]=useState(false);
  async function refresh(){ const current=await getCurrentUser(); setUser(current); if(current) setPro(await hasProAccess().catch(()=>false)); else setPro(false); }
  useEffect(()=>{
   void refresh();
   const onAuthCallback=(event:Event)=>{
    const detail=(event as CustomEvent<{success?:boolean;error?:string}>).detail;
    if(detail?.error){setError(detail.error);setMessage("");return;}
-   if(detail?.success){setError("");setMessage("Почта подтверждена. Аккаунт активирован.");void refresh();}
+   if(detail?.success){setPendingConfirmation(false);setError("");setMessage("Почта подтверждена. Аккаунт активирован.");void refresh();}
   };
   window.addEventListener("cherta-auth-callback",onAuthCallback);
   return ()=>window.removeEventListener("cherta-auth-callback",onAuthCallback);
  },[]);
  function fail(err:unknown){setError(err instanceof Error?err.message:"Что-то пошло не так.");setMessage("");}
  async function run(action:()=>Promise<void>){setBusy(true);setError("");setMessage("");try{await action();}catch(err){fail(err);}finally{setBusy(false);}}
- async function submitAuth(event:FormEvent){event.preventDefault();await run(async()=>{if(mode==="signup"){const result=await signUp(email,password);if(result.needsEmailConfirmation){setMessage("Аккаунт создан. Подтверди почту по ссылке из письма, затем войди.");return;}}else await signIn(email,password);await refresh();setPassword("");setMessage("Ты вошёл в аккаунт.");});}
+ async function submitAuth(event:FormEvent){event.preventDefault();await run(async()=>{if(mode==="signup"){const result=await signUp(email,password);if(result.needsEmailConfirmation){setPendingConfirmation(true);setMessage("Аккаунт создан. Подтверди почту по ссылке из письма, затем войди.");return;}
+ setPendingConfirmation(false);}else await signIn(email,password);await refresh();setPassword("");setMessage("Ты вошёл в аккаунт.");});}
  function currentBackup():HabitBackup{const s=useHabitStore.getState();return{habits:s.habits,goals:s.goals,logs:s.logs,recent:s.recent,history:s.history,journal:s.journal};}
  async function restoreCloud(){const result=await downloadBackup();if(!result){setMessage("В облаке пока нет резервной копии.");return;}if(!window.confirm("Заменить текущие данные данными из облака?"))return;const d=result.payload;if(!Array.isArray(d.habits)||!Array.isArray(d.goals)||!d.logs||typeof d.logs!=="object")throw new Error("Облачная копия повреждена.");useHabitStore.setState({habits:d.habits as Habit[],goals:d.goals as Goal[],logs:d.logs,recent:Array.isArray(d.recent)?d.recent:[],history:Array.isArray(d.history)?d.history as HistoryEntry[]:[],journal:d.journal&&typeof d.journal==="object"?d.journal:{}});setSyncDate(new Date(result.updated_at).toLocaleString("ru-RU"));setMessage("Данные восстановлены из облака.");}
  return <section className="mt-3 rounded-card bg-surface p-4 shadow-card">
@@ -37,6 +39,7 @@ export function AccountPanel() {
    <label className="block text-sm text-muted">Пароль<input type="password" required minLength={8} autoComplete={mode==="signup"?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Минимум 8 символов" className="mt-1 h-11 w-full rounded-xl bg-bg px-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-stamp"/></label>
    <button disabled={busy} type="submit" className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp disabled:opacity-50"><LogIn className="size-4"/>{mode==="signup"?"Создать аккаунт":"Войти"}</button>
    {mode==="signin"?<button type="button" disabled={busy||!email.trim()} onClick={()=>void run(async()=>{await requestPasswordReset(email);setMessage("Если адрес зарегистрирован, письмо для сброса пароля отправлено.");})} className="w-full text-center text-xs text-stamp">Забыл пароль?</button>:null}
+   {pendingConfirmation&&mode==="signup"?<button type="button" disabled={busy||!email.trim()} onClick={()=>void run(async()=>{await resendSignupConfirmation(email);setMessage("Новое письмо отправлено. Открой последнюю ссылку из письма.");})} className="w-full text-center text-xs text-stamp">Отправить письмо повторно</button>:null}
   </form>}
   {error?<p role="alert" className="mt-3 text-sm text-today">{error}</p>:null}{message?<p role="status" className="mt-3 text-sm text-stamp">{message}</p>:null}
   <p className="mt-3 text-[11px] leading-relaxed text-muted">Регистрация необязательна. Без аккаунта основные функции работают локально на устройстве.</p>
