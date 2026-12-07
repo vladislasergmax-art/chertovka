@@ -9,7 +9,16 @@ export function AccountPanel() {
  const [email,setEmail]=useState(""), [password,setPassword]=useState(""), [code,setCode]=useState("");
  const [busy,setBusy]=useState(false), [message,setMessage]=useState(""), [error,setError]=useState(""), [syncDate,setSyncDate]=useState("");
  async function refresh(){ const current=await getCurrentUser(); setUser(current); if(current) setPro(await hasProAccess().catch(()=>false)); else setPro(false); }
- useEffect(()=>{void refresh();},[]);
+ useEffect(()=>{
+  void refresh();
+  const onAuthCallback=(event:Event)=>{
+   const detail=(event as CustomEvent<{success?:boolean;error?:string}>).detail;
+   if(detail?.error){setError(detail.error);setMessage("");return;}
+   if(detail?.success){setError("");setMessage("Почта подтверждена. Аккаунт активирован.");void refresh();}
+  };
+  window.addEventListener("cherta-auth-callback",onAuthCallback);
+  return ()=>window.removeEventListener("cherta-auth-callback",onAuthCallback);
+ },[]);
  function fail(err:unknown){setError(err instanceof Error?err.message:"Что-то пошло не так.");setMessage("");}
  async function run(action:()=>Promise<void>){setBusy(true);setError("");setMessage("");try{await action();}catch(err){fail(err);}finally{setBusy(false);}}
  async function submitAuth(event:FormEvent){event.preventDefault();await run(async()=>{if(mode==="signup"){const result=await signUp(email,password);if(result.needsEmailConfirmation){setMessage("Аккаунт создан. Подтверди почту по ссылке из письма, затем войди.");return;}}else await signIn(email,password);await refresh();setPassword("");setMessage("Ты вошёл в аккаунт.");});}
