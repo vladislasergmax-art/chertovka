@@ -387,10 +387,17 @@ export function Tracker() {
           {tab === "settings" ? <section className="mt-6 page-enter"><h2 className="font-display text-3xl font-semibold text-ink">Настройки</h2>
             <AccountPanel onProChange={handleProChange} />
             <div className="mt-4 rounded-card bg-surface p-4 shadow-card">
-              <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема</p><p className="mt-1 text-sm text-muted">{THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div><span className="text-xs text-muted">{isPro ? "PRO открыт" : "Есть варианты PRO 🔒"}</span></div>
-              <div ref={themeSwitchRef} className={`theme-switch theme-switch-track mt-4 ${themeDragIndex !== null ? "is-dragging" : ""}`} role="group" aria-label="Выбор темы" onPointerDown={handleThemePointerDown} onPointerMove={handleThemePointerMove} onPointerUp={(event) => finishThemePointer(event)} onPointerCancel={(event) => finishThemePointer(event, true)} onClickCapture={(event) => { if (suppressThemeClick.current) { event.preventDefault(); event.stopPropagation(); suppressThemeClick.current = false; } }}>
-                <span className="theme-switch-thumb" style={{ transform: `translateX(${(themeDragIndex ?? Math.max(0, THEME_OPTIONS.findIndex((option) => option.id === theme))) * 100}%)` }} aria-hidden="true" />
-                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={theme === id} onClick={() => selectTheme(id)} className={`theme-switch-option ${((themeDragIndex === null ? THEME_OPTIONS.findIndex((option) => option.id === theme) : Math.round(themeDragIndex)) === THEME_OPTIONS.findIndex((option) => option.id === id)) ? "is-selected" : ""}`}><span key={themeAnimation?.theme === id ? themeAnimation.key : "idle"} className={`theme-icon theme-icon-${id} ${themeAnimation?.theme === id ? "is-animating" : ""}`}><Icon className="size-4" /></span><span>{label}{(id === "amoled" || id === "purple") && !isPro ? " 🔒" : ""}</span></button>)}
+              <div className="flex items-center justify-between gap-3"><div><p className="font-medium text-ink">Тема оформления</p><p className="mt-1 text-sm text-muted">Выбрана: {THEME_OPTIONS.find((option) => option.id === theme)?.label}</p></div></div>
+              <div className="mt-4 grid grid-cols-2 gap-2" role="group" aria-label="Выбор темы">
+                {THEME_OPTIONS.map(({ id, label, icon: Icon }) => {
+                  const locked = (id === "amoled" || id === "purple") && !isPro;
+                  const selected = theme === id;
+                  return <button key={id} type="button" aria-pressed={selected} onClick={() => selectTheme(id)} className={`flex min-h-14 items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors ${selected ? "border-stamp bg-stamp/10 text-ink ring-1 ring-stamp" : "border-line bg-bg text-muted hover:border-stamp/50"}`}>
+                    <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${selected ? "bg-stamp text-on-stamp" : "bg-surface text-muted"}`}><Icon className="size-4" /></span>
+                    <span className="min-w-0 flex-1 text-sm font-medium">{label}</span>
+                    {locked ? <span className="shrink-0 rounded-md bg-surface px-1.5 py-1 text-[10px] font-semibold tracking-wide text-muted">PRO</span> : selected ? <span className="size-2 shrink-0 rounded-full bg-stamp" /> : null}
+                  </button>;
+                })}
               </div>
             </div>
             <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="font-medium text-ink">Акцентный цвет</p><p className="mt-1 text-sm text-muted">Цвет кнопок и индикаторов</p><div className="mt-3 flex gap-3">{ACCENTS.map((item) => <button key={item.id} type="button" aria-label={`${item.label}${item.id !== "green" && !isPro ? " — PRO" : ""}`} title={item.id !== "green" && !isPro ? "Черта PRO" : item.label} aria-pressed={accent === item.id} onClick={() => { if (item.id !== "green" && !isPro) { window.alert("Дополнительные цвета доступны в Черта PRO."); return; } setAccent(item.id); }} className={`size-9 rounded-full transition-transform active:scale-90 ${accent === item.id ? "ring-2 ring-offset-2 ring-ink" : ""}`} style={{ background: item.color }} />)}</div></div>
