@@ -161,7 +161,7 @@ export function Tracker() {
     if (result === "ok") {
       setDraft(""); setDraftSticker(""); setDraftDailyTarget("1"); setHabitFormOpen(false); setPicker(null);
       setActiveCard(habits.length); setTab("home");
-      setToast({ message: "Привычка создана", undo: () => { if (createdId) useHabitStore.getState().remove(createdId); } });
+      setToast({ message: "Привычка создана", undo: () => { if (createdId) useHabitStore.getState().undoCreate(createdId); } });
     }
   }
 
