@@ -107,7 +107,7 @@ export function Tracker() {
   const [draft, setDraft] = useState("");
   const [draftSticker, setDraftSticker] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [undo, setUndo] = useState<RemovedHabit | null>(null);
+  const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
   const [picker, setPicker] = useState<null | { kind: "draft" } | { kind: "habit"; id: string }>(null);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalDescription, setGoalDescription] = useState("");
@@ -115,6 +115,19 @@ export function Tracker() {
   const [goalSteps, setGoalSteps] = useState("10");
   const [goalError, setGoalError] = useState<string | null>(null);
   const [touchStart, setTouchStart] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!ready || tourStep < 0) return;
+    if (tourStep >= 1 && tourStep <= 4) setTab(TAB_ITEMS[tourStep - 1].id);
+    if (tourStep === 5) setTab("home");
+    if (tourStep === 6) { setTab("home"); setNavCollapsed(false); }
+  }, [ready, tourStep]);
 
   useEffect(() => {
     let live = true;
@@ -135,22 +148,26 @@ export function Tracker() {
 
   function submitHabit(name: string, sticker = draftSticker, dailyTarget = Number(draftDailyTarget)) {
     const result = add(name, sticker, dailyTarget);
+    const createdId = useHabitStore.getState().habits.at(-1)?.id;
     const message = resultMessage(result);
     setFormError(message);
     if (result === "ok") {
       setDraft(""); setDraftSticker(""); setDraftDailyTarget("1"); setHabitFormOpen(false); setPicker(null);
-      setActiveCard(habits.length); setUndo(null);
+      setActiveCard(habits.length); setTab("home");
+      setToast({ message: "Привычка создана", undo: () => { if (createdId) useHabitStore.getState().remove(createdId); } });
     }
   }
 
   function submitGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = addGoal(goalTitle, goalDescription, goalDeadline, Number(goalSteps));
+    const createdGoalId = useHabitStore.getState().goals.at(-1)?.id;
     const message = resultMessage(result);
     setGoalError(message);
     if (result === "ok") {
       setGoalTitle(""); setGoalDescription(""); setGoalDeadline(""); setGoalSteps("10");
-      setGoalFormOpen(false); setGoalError(null); setActiveCard(habits.length + goals.length);
+      setGoalFormOpen(false); setGoalError(null); setActiveCard(habits.length + goals.length); setTab("home");
+      setToast({ message: "Цель создана", undo: () => { if (createdGoalId) useHabitStore.getState().removeGoal(createdGoalId); } });
     }
   }
 
@@ -306,13 +323,13 @@ export function Tracker() {
                     const entry = deckItems[index];
                     const isActive = offset === 0;
                     return <div key={`mixed-layer-${offset}`} className={`habit-layer ${isActive ? "habit-layer-active" : ""}`} style={{ zIndex: isActive ? 5 : 4 - Math.abs(offset), transform: `translate(${offset * 8}px, ${Math.abs(offset) * 9}px) scale(${isActive ? 1 : 0.97 - Math.abs(offset) * 0.012})`, opacity: 1 }}>
-                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={setUndo} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
+                      {isActive ? (entry.kind === "habit" ? <HabitCard habit={entry.item} logs={logs} todayKey={todayKey} weekDays={weekDays} vibrationEnabled={vibrationEnabled} onRemoved={(snapshot) => setToast({ message: "Привычка удалена", undo: () => restore(snapshot) })} onSticker={() => setPicker({ kind: "habit", id: entry.item.id })} /> : <GoalCard goal={entry.item} onRemoved={(removed) => { if (removed) setToast({ message: "Цель удалена", undo: () => useHabitStore.getState().restoreGoal(removed) }); }} />) : <div className="deck-back-card h-full" aria-hidden="true" />}
                     </div>;
                   })}
                 </div>
                 <p className="mt-2 text-center text-xs text-muted">Листайте колоду влево и вправо.</p>
               </>}
-              {undo ? <div className="mt-3 flex items-center justify-between rounded-xl bg-surface px-3 py-2 shadow-card"><p className="truncate text-sm text-muted">«{undo.habit.name}» удалена</p><button type="button" onClick={() => { restore(undo); setUndo(null); }} className="h-9 px-2 text-sm font-medium text-stamp">Вернуть</button></div> : null}
+              {null}
             </section>
           ) : null}
 
@@ -385,6 +402,10 @@ export function Tracker() {
         </>
       )}
 
+      {toast ? <div className="fixed inset-x-0 bottom-24 z-50 mx-auto flex max-w-lg items-center justify-between gap-3 px-4"><div className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-card"><span className="truncate text-sm text-ink">{toast.message}</span>{toast.undo ? <button type="button" onClick={() => { toast.undo?.(); setToast(null); }} className="shrink-0 text-sm font-semibold text-stamp">Отменить</button> : null}</div></div> : null}
+
+      {tourStep >= 0 && ready ? <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/65 p-4 pb-28"><div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-5 shadow-card"><p className="text-xs font-semibold uppercase tracking-wider text-stamp">Знакомство с Черта · {tourStep + 1}/8</p><h2 className="mt-2 font-display text-2xl font-semibold text-ink">{["Привет! Давай я познакомлю тебя с приложением","Главная","Прогресс","Дневник","Настройки","Создание привычек и целей","Нижняя панель","Панель скрыта"][tourStep] ?? "Готово"}</h2><p className="mt-2 text-sm leading-relaxed text-muted">{["Здесь ты будешь отмечать привычки, следить за целями и видеть свой прогресс.","На главной собраны твои привычки и цели. Перелистывай карточки и отмечай выполнение.","В прогрессе собрана статистика активности и история отметок.","В дневнике можно сохранять мысли и события каждого дня.","В настройках меняются тема, оформление и параметры приложения.","Нажми «+» вверху, чтобы добавить привычку или цель.","Стрелка над нижней панелью сворачивает её, освобождая место на экране.","Нажми кнопку ниже, чтобы вернуть панель. На этом знакомство закончится."][tourStep] ?? ""}</p><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => { window.localStorage.setItem("cherta-tour-done","1"); setTourStep(-1); setNavCollapsed(false); }} className="h-11 rounded-xl px-4 text-sm text-muted">Пропустить</button><button type="button" onClick={() => { if (tourStep === 6) { setNavCollapsed(true); setTourStep(7); } else if (tourStep === 7) { setNavCollapsed(false); window.localStorage.setItem("cherta-tour-done","1"); setTourStep(-1); } else setTourStep((step) => step + 1); }} className="h-11 rounded-xl bg-stamp px-5 text-sm font-semibold text-on-stamp">{tourStep === 6 ? "Свернуть панель" : tourStep === 7 ? "Вернуть и завершить" : "Давай"}</button></div></div></div> : null}
+
       {picker ? <div className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-lg px-3"><div className="rounded-card bg-surface p-2 shadow-card"><StickerSheet title={picker.kind === "draft" ? "Стикер привычки" : `Стикер для «${pickerHabit?.name ?? "привычки"}»`} selected={picker.kind === "draft" ? draftSticker : (pickerHabit?.sticker ?? "")} recent={recent} onClose={() => setPicker(null)} onSelect={(sticker) => { if (picker.kind === "draft") setDraftSticker(sticker); else setSticker(picker.id, sticker); setPicker(null); }} /></div></div> : null}
 
       <nav className="bottom-nav-pad pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4" aria-label="Основная навигация">
@@ -433,13 +454,13 @@ function HabitCard({ habit, logs, todayKey, weekDays, vibrationEnabled, onRemove
   </article>;
 }
 
-function GoalCard({ goal }: { goal: Goal }) {
+function GoalCard({ goal, onRemoved }: { goal: Goal; onRemoved: (goal: Goal | null) => void }) {
   const completeGoalStep = useHabitStore((state) => state.completeGoalStep);
   const removeGoal = useHabitStore((state) => state.removeGoal);
   const percent = Math.round((goal.completedSteps / goal.targetSteps) * 100);
   const deadlineLabel = goal.deadline ? new Date(`${goal.deadline}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "Без дедлайна";
   return <article className="rounded-card bg-surface p-4 shadow-card">
-    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="text-lg font-semibold text-ink">{goal.title}</h3>{goal.description ? <p className="mt-1 text-sm text-muted">{goal.description}</p> : null}</div><button type="button" aria-label="Удалить цель" onClick={() => removeGoal(goal.id)} className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted"><Trash2 className="size-4" /></button></div>
+    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="text-lg font-semibold text-ink">{goal.title}</h3>{goal.description ? <p className="mt-1 text-sm text-muted">{goal.description}</p> : null}</div><button type="button" aria-label="Удалить цель" onClick={() => onRemoved(removeGoal(goal.id))} className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted"><Trash2 className="size-4" /></button></div>
     <p className="mt-3 flex items-center gap-1 text-xs text-muted"><CalendarDays className="size-3.5" />{deadlineLabel}</p>
     {goal.deadline ? <><div className="mt-3 flex items-center justify-between text-sm"><span className="text-muted">Выполнение</span><strong className="text-stamp">{percent}%</strong></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-stamp transition-[width]" style={{ width: `${percent}%` }} /></div><p className="mt-2 text-xs text-muted">{goal.completedSteps} из {goal.targetSteps} этапов</p></> : <p className="mt-3 text-sm text-muted">Выполнено этапов: <strong className="text-ink">{goal.completedSteps}</strong> из {goal.targetSteps}</p>}
     <button type="button" disabled={goal.completedSteps >= goal.targetSteps} onClick={() => completeGoalStep(goal.id)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stamp text-sm font-medium text-on-stamp disabled:bg-bg disabled:text-muted"><Plus className="size-4" />{goal.completedSteps >= goal.targetSteps ? "Цель достигнута" : "Отметить этап"}</button>
