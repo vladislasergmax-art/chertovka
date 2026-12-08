@@ -148,7 +148,7 @@ export function Tracker() {
 
   function submitHabit(name: string, sticker = draftSticker, dailyTarget = Number(draftDailyTarget)) {
     const result = add(name, sticker, dailyTarget);
-    const createdId = useHabitStore.getState().habits.at(-1)?.id;
+    const createdId = useHabitStore.getState().habits[useHabitStore.getState().habits.length - 1]?.id;
     const message = resultMessage(result);
     setFormError(message);
     if (result === "ok") {
@@ -161,7 +161,7 @@ export function Tracker() {
   function submitGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = addGoal(goalTitle, goalDescription, goalDeadline, Number(goalSteps));
-    const createdGoalId = useHabitStore.getState().goals.at(-1)?.id;
+    const createdGoalId = useHabitStore.getState().goals[useHabitStore.getState().goals.length - 1]?.id;
     const message = resultMessage(result);
     setGoalError(message);
     if (result === "ok") {
