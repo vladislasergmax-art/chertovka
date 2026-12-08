@@ -27,7 +27,6 @@ const THEME_OPTIONS: { id: ThemeChoice; label: string; icon: typeof Moon }[] = [
 const TAB_ITEMS: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Главная", icon: Home },
   { id: "tracking", label: "Прогресс", icon: BarChart3 },
-  { id: "create", label: "Создать", icon: Plus },
   { id: "journal", label: "Дневник", icon: BookOpen },
   { id: "settings", label: "Настройки", icon: Settings },
 ];
@@ -59,6 +58,9 @@ export function Tracker() {
   const recent = useHabitStore((state) => state.recent ?? []);
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
+  const [tourStep, setTourStep] = useState(-1);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const navGridRef = useRef<HTMLDivElement | null>(null);
   const navPointerRef = useRef<{ pointerId: number; startIndex: number; moved: boolean } | null>(null);
   const suppressNavClick = useRef(false);
@@ -121,6 +123,10 @@ export function Tracker() {
     const timer = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (ready && window.localStorage.getItem("cherta-tour-done") !== "1") setTourStep(0);
+  }, [ready]);
 
   useEffect(() => {
     if (!ready || tourStep < 0) return;
@@ -296,6 +302,7 @@ export function Tracker() {
           <h1 className="font-display text-4xl leading-none font-semibold tracking-tight text-ink">Черта</h1>
           <p className="mt-1 text-sm text-muted">{today ? formatLong(today) : "Трекер привычек"}</p>
         </div>
+        <button type="button" aria-label="Создать привычку или цель" onClick={() => { setTab("create"); setCreateMenuOpen(true); setHabitFormOpen(false); setGoalFormOpen(false); }} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-stamp text-on-stamp"><Plus className="size-5" /></button>
       </header>
 
       {!ready || !today || !weekStart ? (
@@ -313,7 +320,7 @@ export function Tracker() {
                 <div className="rise mt-5 rounded-card bg-surface p-5 shadow-card">
                   <h3 className="font-display text-2xl font-semibold text-ink">Начни с малого</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted">Создай привычку или цель — они появятся здесь в виде карточек.</p>
-                  <button type="button" onClick={() => setTab("create")} className="mt-4 flex h-11 items-center gap-2 rounded-xl bg-stamp px-4 text-sm font-medium text-on-stamp"><Plus className="size-4" />Перейти к созданию</button>
+                  <button type="button" onClick={() => { setTab("create"); setCreateMenuOpen(true); }} className="mt-4 flex h-11 items-center gap-2 rounded-xl bg-stamp px-4 text-sm font-medium text-on-stamp"><Plus className="size-4" />Перейти к созданию</button>
                 </div>
               ) : <>
                 <div className="mt-4 flex items-center justify-between px-1"><p className="text-sm text-muted">Карточка {safeActiveCard + 1} из {deckItems.length}</p><span className="text-xs text-muted">Свайп для перелистывания</span></div>
@@ -354,8 +361,8 @@ export function Tracker() {
               <h2 className="font-display text-3xl font-semibold text-ink">Создание</h2>
               <p className="mt-1 text-sm text-muted">Добавляй привычки и цели — они появятся в колоде на главной.</p>
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => { setHabitFormOpen((v) => !v); setGoalFormOpen(false); setFormError(null); }} className={`flex min-h-24 flex-col items-start justify-between rounded-card p-4 text-left shadow-card ${habitFormOpen ? "bg-stamp text-on-stamp" : "bg-surface text-ink"}`}><Plus className="size-5" /><span className="font-medium">Создать привычку</span></button>
-                <button type="button" onClick={() => { setGoalFormOpen((v) => !v); setHabitFormOpen(false); setGoalError(null); }} className={`flex min-h-24 flex-col items-start justify-between rounded-card p-4 text-left shadow-card ${goalFormOpen ? "bg-stamp text-on-stamp" : "bg-surface text-ink"}`}><GoalIcon className="size-5" /><span className="font-medium">Создать цель</span></button>
+                <button type="button" onClick={() => { setHabitFormOpen((v) => !v); setGoalFormOpen(false); setFormError(null); setCreateMenuOpen(false); }} className={`flex min-h-24 flex-col items-start justify-between rounded-card p-4 text-left shadow-card ${habitFormOpen ? "bg-stamp text-on-stamp" : "bg-surface text-ink"}`}><Plus className="size-5" /><span className="font-medium">Создать привычку</span></button>
+                <button type="button" onClick={() => { setGoalFormOpen((v) => !v); setHabitFormOpen(false); setGoalError(null); setCreateMenuOpen(false); }} className={`flex min-h-24 flex-col items-start justify-between rounded-card p-4 text-left shadow-card ${goalFormOpen ? "bg-stamp text-on-stamp" : "bg-surface text-ink"}`}><GoalIcon className="size-5" /><span className="font-medium">Создать цель</span></button>
               </div>
               {habitFormOpen ? <section className="rise mt-4 rounded-card bg-surface p-4 shadow-card">
                 <div className="mb-3 flex items-center justify-between"><h3 className="font-medium text-ink">Новая привычка</h3><button type="button" aria-label="Закрыть" onClick={() => setHabitFormOpen(false)} className="flex size-9 items-center justify-center rounded-full text-muted"><X className="size-4" /></button></div>
@@ -409,7 +416,7 @@ export function Tracker() {
       {picker ? <div className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-lg px-3"><div className="rounded-card bg-surface p-2 shadow-card"><StickerSheet title={picker.kind === "draft" ? "Стикер привычки" : `Стикер для «${pickerHabit?.name ?? "привычки"}»`} selected={picker.kind === "draft" ? draftSticker : (pickerHabit?.sticker ?? "")} recent={recent} onClose={() => setPicker(null)} onSelect={(sticker) => { if (picker.kind === "draft") setDraftSticker(sticker); else setSticker(picker.id, sticker); setPicker(null); }} /></div></div> : null}
 
       <nav className="bottom-nav-pad pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4" aria-label="Основная навигация">
-        <div ref={navGridRef} className={`bottom-nav-track pointer-events-auto mx-auto grid w-full max-w-lg grid-cols-5 ${navDragIndex !== null ? "is-dragging" : ""}`} onPointerDown={handleNavPointerDown} onPointerMove={handleNavPointerMove} onPointerUp={(event) => finishNavPointer(event)} onPointerCancel={(event) => finishNavPointer(event, true)} onClickCapture={(event) => { if (suppressNavClick.current) { event.preventDefault(); event.stopPropagation(); suppressNavClick.current = false; } }}>
+        <div ref={navGridRef} className={`bottom-nav-track pointer-events-auto mx-auto grid w-full max-w-lg grid-cols-4 ${navCollapsed ? "translate-y-[calc(100%-2.75rem)]" : ""} transition-transform duration-300 ${navDragIndex !== null ? "is-dragging" : ""}`} onPointerDown={handleNavPointerDown} onPointerMove={handleNavPointerMove} onPointerUp={(event) => finishNavPointer(event)} onPointerCancel={(event) => finishNavPointer(event, true)} onClickCapture={(event) => { if (suppressNavClick.current) { event.preventDefault(); event.stopPropagation(); suppressNavClick.current = false; } }}>
           <span className="bottom-nav-indicator" style={{ transform: `translateX(${(navDragIndex ?? Math.max(0, TAB_ITEMS.findIndex((item) => item.id === tab))) * 100}%)` }} aria-hidden="true" />
           {TAB_ITEMS.map(({ id, label, icon: Icon }, index) => { const selectedIndex = navDragIndex === null ? TAB_ITEMS.findIndex((item) => item.id === tab) : Math.round(navDragIndex); const selected = selectedIndex === index; return <button key={id} type="button" onClick={() => { setTab(id); setPicker(null); }} aria-current={tab === id ? "page" : undefined} className={`bottom-nav-item relative z-[1] flex min-w-0 min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[10px] leading-tight tracking-[-0.02em] whitespace-nowrap ${selected ? "font-semibold text-stamp" : "text-muted"}`}><Icon className="size-5" strokeWidth={selected ? 2.5 : 1.8} /><span>{label}</span></button>; })}
         </div>
