@@ -296,6 +296,7 @@ export function Tracker() {
   return (
     <main className="mx-auto min-h-screen w-full max-w-lg px-3 pt-6 pb-28">
       <header className="flex items-center gap-3">
+        <button type="button" aria-label="Создать привычку или цель" onClick={() => { setTab("home"); setHabitFormOpen(false); setGoalFormOpen(false); setCreateMenuOpen((value) => !value); }} className={`flex size-11 shrink-0 items-center justify-center rounded-full bg-stamp text-on-stamp ${tourStep === 5 ? "ring-4 ring-stamp ring-offset-4 ring-offset-bg animate-pulse" : ""}`}><Plus className="size-5" /></button>
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-4xl leading-none font-semibold tracking-tight text-ink">Черта</h1>
           <p className="mt-1 text-sm text-muted">{today ? formatLong(today) : "Трекер привычек"}</p>
