@@ -37,6 +37,7 @@ type HabitState = {
   setSticker: (id: string, sticker: string) => void;
   remove: (id: string) => RemovedHabit | null;
   restore: (snapshot: RemovedHabit) => void;
+  undoCreate: (id: string) => void;
   toggle: (id: string, date: string) => void;
   setDailyCount: (id: string, date: string, count: number) => void;
   setDailyTarget: (id: string, target: number) => void;
@@ -101,7 +102,7 @@ export const useHabitStore = create<HabitState>()(
         const habit = get().habits.find((item) => item.id === id);
         if (!habit) return null;
         const prefix = id + "|";
-        const previousHistory = get().history;
+        const previousHistory = get().history.filter((entry) => entry.habitId === id);
         const kept: LogMap = {};
         const removed: LogMap = {};
         for (const [key, value] of Object.entries(get().logs)) {
@@ -111,7 +112,8 @@ export const useHabitStore = create<HabitState>()(
         set((state) => ({ habits: state.habits.filter((item) => item.id !== id), logs: kept, history: appendHistory(state.history, historyEntry(habit, "removed")) }));
         return { habit, logs: removed, history: previousHistory };
       },
-      restore: (snapshot) => set((state) => state.habits.some((habit) => habit.id === snapshot.habit.id) ? state : { habits: [...state.habits, snapshot.habit], logs: { ...state.logs, ...snapshot.logs }, history: snapshot.history ?? state.history }),
+      restore: (snapshot) => set((state) => state.habits.some((habit) => habit.id === snapshot.habit.id) ? state : { habits: [...state.habits, snapshot.habit], logs: { ...state.logs, ...snapshot.logs }, history: [...state.history.filter((entry) => entry.habitId !== snapshot.habit.id), ...(snapshot.history ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 300) }),
+      undoCreate: (id) => set((state) => ({ habits: state.habits.filter((habit) => habit.id !== id), logs: Object.fromEntries(Object.entries(state.logs).filter(([key]) => !key.startsWith(id + "|"))), history: state.history.filter((entry) => entry.habitId !== id) })),
       toggle: (id, date) => {
         const key = id + "|" + date;
         set((state) => {
