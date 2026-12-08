@@ -22,7 +22,7 @@ export type Goal = {
 
 export type LogMap = Record<string, true>;
 export type HistoryEntry = { id: string; habitId: string; habitName: string; date: string; at: string; action: "completed" | "uncompleted" | "created" | "renamed" | "removed" | "schedule" | "target" | "sticker" };
-export type RemovedHabit = { habit: Habit; logs: LogMap };
+export type RemovedHabit = { habit: Habit; logs: LogMap; history: HistoryEntry[] };
 export type AddResult = "ok" | "empty" | "duplicate" | "full";
 
 type HabitState = {
@@ -101,6 +101,7 @@ export const useHabitStore = create<HabitState>()(
         const habit = get().habits.find((item) => item.id === id);
         if (!habit) return null;
         const prefix = id + "|";
+        const previousHistory = get().history;
         const kept: LogMap = {};
         const removed: LogMap = {};
         for (const [key, value] of Object.entries(get().logs)) {
@@ -108,9 +109,9 @@ export const useHabitStore = create<HabitState>()(
           else kept[key] = value;
         }
         set((state) => ({ habits: state.habits.filter((item) => item.id !== id), logs: kept, history: appendHistory(state.history, historyEntry(habit, "removed")) }));
-        return { habit, logs: removed };
+        return { habit, logs: removed, history: previousHistory };
       },
-      restore: (snapshot) => set((state) => state.habits.some((habit) => habit.id === snapshot.habit.id) ? state : { habits: [...state.habits, snapshot.habit], logs: { ...state.logs, ...snapshot.logs } }),
+      restore: (snapshot) => set((state) => state.habits.some((habit) => habit.id === snapshot.habit.id) ? state : { habits: [...state.habits, snapshot.habit], logs: { ...state.logs, ...snapshot.logs }, history: snapshot.history ?? state.history }),
       toggle: (id, date) => {
         const key = id + "|" + date;
         set((state) => {
