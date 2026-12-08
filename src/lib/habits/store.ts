@@ -44,7 +44,8 @@ type HabitState = {
   setJournal: (date: string, note: string) => void;
   addGoal: (title: string, description: string, deadline: string, targetSteps: number) => AddResult;
   completeGoalStep: (id: string) => void;
-  removeGoal: (id: string) => void;
+  removeGoal: (id: string) => Goal | null;
+  restoreGoal: (goal: Goal) => void;
 };
 
 const MAX_HABITS = 30;
@@ -155,7 +156,13 @@ export const useHabitStore = create<HabitState>()(
         return "ok";
       },
       completeGoalStep: (id) => set((state) => ({ goals: state.goals.map((goal) => goal.id === id ? { ...goal, completedSteps: Math.min(goal.targetSteps, goal.completedSteps + 1) } : goal) })),
-      removeGoal: (id) => set((state) => ({ goals: state.goals.filter((goal) => goal.id !== id) })),
+      removeGoal: (id) => {
+        const goal = get().goals.find((item) => item.id === id);
+        if (!goal) return null;
+        set((state) => ({ goals: state.goals.filter((item) => item.id !== id) }));
+        return goal;
+      },
+      restoreGoal: (goal) => set((state) => state.goals.some((item) => item.id === goal.id) ? state : { goals: [...state.goals, goal] }),
     }),
     {
       name: "cherta-habits-v1",
