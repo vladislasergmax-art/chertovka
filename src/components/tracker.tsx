@@ -134,6 +134,7 @@ export function Tracker() {
     if (tourStep >= 1 && tourStep <= 4) setTab(TAB_ITEMS[tourStep - 1].id);
     if (tourStep === 5) { setTab("home"); setCreateMenuOpen(true); } else if (tourStep !== 0) setCreateMenuOpen(false);
     if (tourStep === 6) { setTab("home"); setNavCollapsed(false); }
+    if (tourStep === 7) { setTab("home"); setNavCollapsed(true); }
   }, [ready, tourStep]);
 
   useEffect(() => {
